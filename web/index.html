@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>理序 · 提示词优化器</title><link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
+<script defer src="samples.js"></script><script defer src="app.js"></script>
+</head>
+<body>
+<header class="top"><div class="nav">
+ <div class="brand"><img src="mark.svg" alt="" width="36" height="36"><b>理序</b><span>提示词优化器</span></div>
+ <div class="actions">
+  <button id="account" title="检测本机 ChatGPT 登录状态"><i class="dot"></i><span id="accountName">检测登录中</span></button>
+  <span class="line"></span>
+  <button id="history" title="历史记录  Ctrl + H" aria-label="历史记录"><i data-icon="history"></i><span>历史记录</span></button>
+  <button id="settings" title="阅读与偏好" aria-label="阅读与偏好"><i data-icon="tune"></i></button>
+  <button id="fresh" class="outline" title="新建任务  Ctrl + N" aria-label="新建任务"><i data-icon="plus"></i><span>新建</span></button>
+ </div>
+</div></header>
+<div id="demoNotice" hidden>样例回放 · 自定义生成请使用桌面版</div>
+<main>
+ <section class="left panel" aria-label="输入与优化">
+  <div class="inputTop">
+   <div class="heading"><i data-icon="pen"></i><h1>原始想法</h1></div>
+   <div class="actions mini">
+    <button id="samples" aria-haspopup="dialog"><i data-icon="book"></i>试用示例<i data-icon="down"></i></button>
+    <span class="line"></span>
+    <button id="paste" aria-label="粘贴剪贴板文本"><i data-icon="clipboard"></i>粘贴</button>
+   </div>
+  </div>
+  <div class="paper">
+   <textarea id="idea" placeholder="描述一下你想做什么……&#10;&#10;零散的想法、口述记录或现成的提示词都可以。" spellcheck="false" aria-label="原始想法"></textarea>
+   <div class="inputBase">
+    <button id="dictation" title="聚焦输入框，按 Win + H 使用 Windows 语音输入"><i data-icon="mic"></i>语音输入 <kbd>Win + H</kbd></button>
+    <span class="grow"></span>
+    <span id="count">0 字</span>
+    <button id="erase" hidden title="清空原始想法" aria-label="清空原始想法"><i data-icon="clear"></i></button>
+   </div>
+  </div>
+  <details id="extraBox" open>
+   <summary><span>补充要求</span><small>选填</small><i data-icon="down"></i></summary>
+   <textarea id="extra" spellcheck="false" placeholder="受众、交付形式、参考风格，或不希望出现的内容" aria-label="补充要求"></textarea>
+  </details>
+  <div class="modeArea">
+   <div class="modeTitle">优化模式</div>
+   <div id="modes" role="group" aria-label="优化模式">
+    <button data-mode="0" aria-pressed="false"><i data-icon="bolt"></i>快速整理</button>
+    <button data-mode="1" aria-pressed="true"><i data-icon="shine"></i>专业优化</button>
+    <button data-mode="2" aria-pressed="false"><i data-icon="layers"></i>深度规划</button>
+   </div>
+   <p class="hint" id="modeDesc"></p>
+  </div>
+  <button class="primary" id="run"><i data-icon="shine"></i><span id="cta">开始优化</span><kbd id="shortcut">Ctrl ↵</kbd></button>
+ </section>
+ <section class="right panel" id="result" aria-label="优化结果">
+  <div class="resultTop">
+   <div class="tabs" role="tablist" aria-label="查看结果">
+    <button role="tab" aria-selected="true" id="draftTab" data-page="draft">优化稿</button>
+    <button role="tab" aria-selected="false" data-page="terms">优化解读</button>
+    <button role="tab" aria-selected="false" data-page="plan">执行计划</button>
+    <button role="tab" aria-selected="false" data-page="options">方向建议<span id="badge" hidden></span></button>
+   </div>
+   <button id="focus" title="专注阅读" aria-label="专注阅读"><i data-icon="expand"></i></button>
+  </div>
+  <div id="notice" role="status" hidden><i data-icon="warning"></i><span id="problem"></span><button id="retry">重试</button><button id="dismiss" aria-label="关闭提醒"><i data-icon="x"></i></button></div>
+  <div id="progress" hidden><span class="pulsing"></span><span id="stage" aria-live="polite">正在准备</span><time id="seconds">0 s</time><button id="cancel">停止</button></div>
+  <div class="view" id="view" role="tabpanel" tabindex="0">
+   <div class="waiting" id="empty">
+    <img src="crane.svg" width="300" height="204" alt="">
+    <h2 id="emptyTitle">让想法逐渐清晰</h2>
+    <p id="emptyCopy">写下你的想法，优化稿会在这里生成。</p>
+    <div class="examples" id="exampleStrip">
+      <button data-example="0"><i data-icon="window"></i>网页设计</button>
+      <button data-example="1"><i data-icon="chart"></i>汇报演示</button>
+      <button data-example="3"><i data-icon="film"></i>视频脚本</button>
+    </div>
+   </div>
+   <div class="article" id="article" hidden>
+     <div class="titleRow"><h2 id="title"></h2><button id="edit"><i data-icon="pen"></i>编辑</button></div>
+     <div id="body" class="prose" tabindex="0"></div>
+     <textarea id="editing" hidden aria-label="编辑优化稿" spellcheck="false"></textarea>
+   </div>
+   <div id="more" class="article" hidden></div>
+  </div>
+  <div class="resultBase">
+   <div class="meta" id="meta">等待输入</div>
+   <div class="actions">
+     <button id="export" class="outline" disabled aria-haspopup="dialog"><i data-icon="download"></i>导出</button>
+     <button id="copy" class="primary" disabled title="复制正文  Ctrl + Shift + C"><i data-icon="copy"></i><span>复制提示词</span></button>
+   </div>
+  </div>
+ </section>
+</main>
+<footer><span><i data-icon="lock"></i><span id="privacy">仅在优化时向 Codex 提交内容，历史记录在本机加密保存</span></span><button id="keys"><i data-icon="keyboard"></i>快捷键</button></footer>
+<dialog id="modal" aria-labelledby="modalTitle">
+ <div class="dialogTop"><h2 id="modalTitle"></h2><button id="close" aria-label="关闭"><i data-icon="x"></i></button></div>
+ <div id="dialogBody"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

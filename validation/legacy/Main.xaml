@@ -1,0 +1,297 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Background="#F2F4FA" TextElement.FontFamily="Microsoft YaHei UI, Segoe UI" TextElement.FontSize="14"
+ TextElement.Foreground="#1D2440" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+ <Grid.Resources>
+  <SolidColorBrush x:Key="Ink" Color="#1D2440"/>
+  <SolidColorBrush x:Key="HintColor" Color="#69738C"/>
+  <SolidColorBrush x:Key="Purple" Color="#5346CD"/>
+  <SolidColorBrush x:Key="Line" Color="#E6E9F2"/>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Foreground" Value="#515C77"/><Setter Property="FontSize" Value="13"/>
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="10,7"/>
+   <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="HorizontalContentAlignment" Value="Center"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Body" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+     <Grid>
+      <Border x:Name="Hover" Margin="-4,-3" CornerRadius="6"/>
+      <ContentPresenter VerticalAlignment="{TemplateBinding VerticalContentAlignment}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" RecognizesAccessKey="True"/>
+     </Grid>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Background" Value="#124839CF"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Body" Property="Opacity" Value=".72"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Body" Property="Opacity" Value=".48"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Button" x:Key="Outline" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="#DCE0EC"/><Setter Property="Background" Value="White"/><Setter Property="Padding" Value="14,8"/>
+  </Style>
+  <Style TargetType="Button" x:Key="Action" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="18,10"/>
+   <Setter Property="FontSize" Value="15"/>
+   <Setter Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Offset="0" Color="#6258E7"/><GradientStop Offset="1" Color="#4C3ED0"/>
+   </LinearGradientBrush></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Button" x:Key="Sys" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Width" Value="42"/><Setter Property="Height" Value="36"/><Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/><Setter Property="FontSize" Value="11"/>
+  </Style>
+  <Style TargetType="TextBlock" x:Key="Icon">
+   <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/><Setter Property="FontSize" Value="15"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="0,0,7,0"/>
+  </Style>
+  <Style TargetType="TextBlock" x:Key="Hint">
+   <Setter Property="Foreground" Value="{StaticResource HintColor}"/><Setter Property="FontSize" Value="12"/><Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style TargetType="TextBlock" x:Key="Header">
+   <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="17"/><Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style TargetType="Border" x:Key="Panel">
+   <Setter Property="Background" Value="White"/><Setter Property="CornerRadius" Value="16"/>
+   <Setter Property="BorderBrush" Value="#E0E4F0"/><Setter Property="BorderThickness" Value="1"/>
+  </Style>
+  <Style TargetType="Border" x:Key="Field">
+   <Setter Property="Background" Value="#FBFCFF"/><Setter Property="CornerRadius" Value="10"/>
+   <Setter Property="BorderBrush" Value="#DFE3EF"/><Setter Property="BorderThickness" Value="1"/>
+   <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True">
+    <Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#8277EC"/>
+   </Trigger></Style.Triggers>
+  </Style>
+  <Style TargetType="TextBox">
+   <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="VerticalContentAlignment" Value="Top"/>
+   <Setter Property="FontSize" Value="15"/><Setter Property="AcceptsReturn" Value="True"/><Setter Property="TextWrapping" Value="Wrap"/>
+   <Setter Property="VerticalScrollBarVisibility" Value="Auto"/><Setter Property="SelectionBrush" Value="#958AFF"/>
+   <Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="CaretBrush" Value="{StaticResource Purple}"/>
+   <Setter Property="TextBlock.LineHeight" Value="26"/><Setter Property="TextBlock.LineStackingStrategy" Value="BlockLineHeight"/>
+   <Setter Property="SpellCheck.IsEnabled" Value="False"/><Setter Property="UndoLimit" Value="100"/>
+  </Style>
+  <Style TargetType="RadioButton" x:Key="Segment">
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#56617B"/><Setter Property="FontSize" Value="14"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="RadioButton">
+     <Border x:Name="Pad" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" CornerRadius="7">
+      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Pad" Property="Background" Value="#ECECFA"/></Trigger>
+      <Trigger Property="IsChecked" Value="True">
+       <Setter TargetName="Pad" Property="Background" Value="White"/><Setter TargetName="Pad" Property="BorderBrush" Value="#DBDCF0"/>
+       <Setter Property="Foreground" Value="{StaticResource Purple}"/><Setter Property="FontWeight" Value="SemiBold"/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
+  <Style TargetType="RadioButton" x:Key="Tab" BasedOn="{StaticResource Segment}">
+   <Setter Property="FontSize" Value="15"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="RadioButton">
+     <Grid Background="Transparent" Margin="0,0,24,0">
+      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      <Border x:Name="Bar" Height="3" VerticalAlignment="Bottom" CornerRadius="2"/>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource Purple}"/></Trigger>
+      <Trigger Property="IsChecked" Value="True"><Setter Property="Foreground" Value="{StaticResource Purple}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter TargetName="Bar" Property="Background" Value="#6255E3"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
+ </Grid.Resources>
+ <Grid.RowDefinitions><RowDefinition Height="68"/><RowDefinition Height="*"/><RowDefinition Height="40"/></Grid.RowDefinitions>
+ <Border Background="White" BorderBrush="#E1E5F0" BorderThickness="0,0,0,1">
+  <Grid>
+   <Border Name="DragSurface" Background="Transparent"/>
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="26,0,0,0" IsHitTestVisible="False">
+    <ContentControl Name="Logo" Width="36" Height="36" VerticalAlignment="Center"/>
+    <TextBlock Text="理序" Margin="12,0,0,1" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+    <Border Width="1" Height="18" Background="#D6D9E6" Margin="14,0"/>
+    <TextBlock Text="提示词优化器" FontSize="15" Foreground="#515C78" VerticalAlignment="Center"/>
+   </StackPanel>
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,6,0" VerticalAlignment="Center">
+    <Button Name="Account" Padding="10,7" ToolTip="检查本机 Codex 的 ChatGPT 登录状态">
+     <StackPanel Orientation="Horizontal">
+      <Ellipse Name="Dot" Width="8" Height="8" Fill="#AFB6CC" Margin="0,1,8,0"/>
+      <TextBlock Name="AccountText" Text="检测登录中"/>
+     </StackPanel>
+    </Button>
+    <Border Width="1" Height="18" Background="#E2E6F0" Margin="8,0"/>
+    <Button Name="History" Margin="0,0,6,0" ToolTip="最近 20 次优化 · Ctrl + H">
+     <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE81C;"/><TextBlock Text="历史记录"/></StackPanel>
+    </Button>
+    <Button Name="New" Style="{StaticResource Outline}" Margin="0,0,19,0" ToolTip="开始新任务 · Ctrl + N">
+     <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE710;" FontSize="13"/><TextBlock Text="新建"/></StackPanel>
+    </Button>
+    <Button Name="Minimize" Style="{StaticResource Sys}" Content="&#xE921;" ToolTip="最小化"/>
+    <Button Name="Maximize" Style="{StaticResource Sys}" Content="&#xE922;" ToolTip="最大化或还原"/>
+    <Button Name="Close" Style="{StaticResource Sys}" Content="&#xE8BB;" ToolTip="关闭"/>
+   </StackPanel>
+  </Grid>
+ </Border>
+
+ <Grid Grid.Row="1" Margin="24,22,24,0">
+  <Grid.ColumnDefinitions><ColumnDefinition Width="43*" MinWidth="350"/><ColumnDefinition Width="18"/><ColumnDefinition Width="57*"/></Grid.ColumnDefinitions>
+  <Border Style="{StaticResource Panel}" Padding="22,18,22,21">
+   <Grid>
+    <Grid.RowDefinitions>
+     <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="0.46*" MinHeight="72" MaxHeight="160"/>
+     <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <Grid Margin="0,0,0,11">
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+      <TextBlock Text="&#xE70F;" Foreground="{StaticResource Purple}" Style="{StaticResource Icon}" FontSize="18" Margin="0,1,10,0"/>
+      <TextBlock Text="原始想法" Style="{StaticResource Header}"/>
+     </StackPanel>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button Name="Examples" Foreground="{StaticResource Purple}" Padding="8,6" ToolTip="试用不同类型的口述需求">
+       <StackPanel Orientation="Horizontal"><TextBlock Text="试个例子"/><TextBlock Style="{StaticResource Icon}" FontSize="10" Text="&#xE70D;" Margin="6,2,0,0"/></StackPanel>
+      </Button>
+      <Button Name="Paste" Padding="8,6" ToolTip="将剪贴板文本插入光标位置">
+       <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE77F;" Style="{StaticResource Icon}" FontSize="14"/><TextBlock Text="粘贴"/></StackPanel>
+      </Button>
+     </StackPanel>
+    </Grid>
+    <Border Grid.Row="1" Style="{StaticResource Field}">
+     <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="36"/></Grid.RowDefinitions>
+      <TextBox Name="Idea" Margin="13,12,8,2" AutomationProperties.Name="原始想法，多行输入"/>
+      <TextBlock Name="IdeaHint" Margin="15,14,14,0" TextWrapping="Wrap" Foreground="#818BA5" FontSize="15" LineHeight="26" IsHitTestVisible="False" ClipToBounds="True"
+       Text="把想法说出来，顺序乱一点也没关系。&#x0a;&#x0a;比如，想做什么、给谁用、希望达到什么效果……"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Grid.Row="1" Margin="14,0,0,3" ToolTip="点击输入框，按 Windows 键和 H，使用系统语音输入。">
+       <TextBlock Style="{StaticResource Icon}" Text="&#xE720;" Foreground="#77829B" FontSize="14"/>
+       <TextBlock Style="{StaticResource Hint}" Text="Win + H  语音输入"/>
+      </StackPanel>
+      <TextBlock Grid.Row="1" Name="IdeaCount" Style="{StaticResource Hint}" Margin="0,0,14,3" HorizontalAlignment="Right" Text="0 字"/>
+     </Grid>
+    </Border>
+    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,18,0,10">
+     <TextBlock Text="补充要求" Style="{StaticResource Header}" FontSize="15"/>
+     <TextBlock Text="选填" Style="{StaticResource Hint}" Margin="9,2,0,0"/>
+    </StackPanel>
+    <Border Grid.Row="3" Style="{StaticResource Field}">
+     <Grid>
+      <TextBox Name="Extra" Margin="13,9,8,6" FontSize="14" TextBlock.LineHeight="24" AutomationProperties.Name="补充要求或修改意见"/>
+      <TextBlock Name="ExtraHint" Margin="15,11,12,4" TextWrapping="Wrap" Foreground="#818BA5" LineHeight="24" IsHitTestVisible="False"
+       Text="可以写限制条件、参考风格，或希望保留的细节。"/>
+     </Grid>
+    </Border>
+    <Border Grid.Row="4" Background="#F1F3F9" CornerRadius="10" Height="45" Padding="4" Margin="0,19,0,0">
+     <UniformGrid Rows="1" Name="Modes">
+      <RadioButton Name="Fast" GroupName="Depth" Style="{StaticResource Segment}" Content="快速整理" ToolTip="理顺语序，保留原意和语气"/>
+      <RadioButton Name="Pro" GroupName="Depth" Style="{StaticResource Segment}" Content="专业优化" IsChecked="True" ToolTip="补充领域术语、具体效果和验收标准"/>
+      <RadioButton Name="Deep" GroupName="Depth" Style="{StaticResource Segment}" Content="深度规划" ToolTip="拆解阶段、交付物、依赖与验收，适合大任务"/>
+     </UniformGrid>
+    </Border>
+    <TextBlock Grid.Row="5" Name="ModeHint" Margin="1,8,0,15" Style="{StaticResource Hint}" TextWrapping="Wrap" Text="补充专业术语，把模糊的效果变成具体要求。"/>
+    <Button Grid.Row="6" Name="Generate" Style="{StaticResource Action}" Height="48" ToolTip="开始优化 · Ctrl + Enter">
+     <StackPanel Orientation="Horizontal">
+      <Path Name="Spark" Width="19" Height="19" Stretch="Uniform" Fill="White" Margin="0,1,9,0"
+       Data="M10,2 Q11,10 20,12 Q11,13 10,22 Q9,13 0,12 Q9,10 10,2 Z M19,0 Q19.5,4 24,4.5 Q19.5,5 19,9 Q18.5,5 14,4.5 Q18.5,4 19,0 Z"/>
+      <TextBlock Name="RunText" Text="开始优化" VerticalAlignment="Center"/>
+      <TextBlock Name="RunHint" FontSize="12" FontFamily="Segoe UI" FontWeight="Normal" Margin="15,1,0,0" Opacity=".83" Text="Ctrl + Enter" VerticalAlignment="Center"/>
+     </StackPanel>
+    </Button>
+   </Grid>
+  </Border>
+  <Border Grid.Column="2" Style="{StaticResource Panel}">
+   <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="62"/><RowDefinition Height="*"/><RowDefinition Height="78"/></Grid.RowDefinitions>
+    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Margin="23,0">
+     <StackPanel Name="Tabs" Orientation="Horizontal">
+      <RadioButton Name="MainTab" GroupName="Page" Style="{StaticResource Tab}" Content="优化稿" IsChecked="True"/>
+      <RadioButton Name="TermTab" GroupName="Page" Style="{StaticResource Tab}" Content="术语解读"/>
+      <RadioButton Name="StepTab" GroupName="Page" Style="{StaticResource Tab}" Content="执行计划"/>
+      <RadioButton Name="AskTab" GroupName="Page" Style="{StaticResource Tab}">
+       <StackPanel Orientation="Horizontal">
+        <TextBlock Text="待确认"/>
+        <Border Name="AskBadge" Background="#EEEAFE" Padding="6,1" CornerRadius="8" Margin="6,0,0,0" Visibility="Collapsed">
+         <TextBlock Name="AskCount" FontSize="12" Foreground="{StaticResource Purple}" Text="0"/>
+        </Border>
+       </StackPanel>
+      </RadioButton>
+     </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="1" Name="EditorPane" Visibility="Collapsed" Margin="23,17,14,6">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+     <DockPanel LastChildFill="True" Margin="0,0,10,13">
+      <TextBlock DockPanel.Dock="Right" Name="EditHint" Style="{StaticResource Hint}" Margin="10,0,0,0" Text="可直接编辑"/>
+      <TextBlock Name="ResultTitle" Style="{StaticResource Header}" TextTrimming="CharacterEllipsis" FontSize="17"/>
+     </DockPanel>
+     <TextBox Grid.Row="1" Name="Output" TextBlock.LineHeight="27" Padding="0,0,10,0" AutomationProperties.Name="可编辑的优化稿"/>
+    </Grid>
+    <ScrollViewer Grid.Row="1" Name="DetailPane" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="23,8,8,4" Padding="0,0,14,8">
+     <StackPanel Name="DetailStack"/>
+    </ScrollViewer>
+    <Grid Grid.Row="1" Name="EmptyPane" Margin="15,8">
+     <StackPanel VerticalAlignment="Center" Margin="0,0,0,8">
+      <Viewbox Name="Art" Width="226" Height="152" Margin="0,0,0,20">
+       <Canvas Width="240" Height="160">
+        <Ellipse Width="202" Height="135" Canvas.Left="19" Canvas.Top="18" Fill="#F5F5FE"/>
+        <Path Data="M22 89 Q40 147 149 145 Q226 143 225 78" Stroke="#DFE0FA" StrokeThickness="1.4" StrokeDashArray="3,4"/>
+        <Rectangle Width="99" Height="113" RadiusX="10" RadiusY="10" Canvas.Left="61" Canvas.Top="32" Fill="#E0E1FE" Stroke="#CACDF8" RenderTransformOrigin="0.5,0.5">
+         <Rectangle.RenderTransform><RotateTransform Angle="-14"/></Rectangle.RenderTransform>
+        </Rectangle>
+        <Rectangle Width="104" Height="121" RadiusX="11" RadiusY="11" Canvas.Left="81" Canvas.Top="20" Fill="#EDEEFF" Stroke="#D2D3F7" RenderTransformOrigin="0.5,0.5">
+         <Rectangle.RenderTransform><RotateTransform Angle="10"/></Rectangle.RenderTransform>
+        </Rectangle>
+        <Rectangle Width="104" Height="120" RadiusX="11" RadiusY="11" Canvas.Left="72" Canvas.Top="16" Fill="White" Stroke="#B0B3EF" StrokeThickness="1.7"/>
+        <Path Fill="#756DE6" Data="M91,39 Q91,36 94,36 H125 Q128,36 128,39 V41 Q128,44 125,44 H94 Q91,44 91,41 Z"/>
+        <Path Stroke="#CBD0EB" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M94 60 H155 M94 73 H144 M94 86 H153"/>
+        <Path Stroke="#847CF0" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M94 106 H129"/>
+        <Path Fill="#5E54DD" Data="M168,0 Q170,28 197,31 Q170,33 168,62 Q164,33 138,31 Q164,28 168,0 Z"/>
+        <Path Fill="#9893F7" Data="M204,33 Q205,46 218,48 Q205,49 204,62 Q202,49 190,48 Q202,46 204,33 Z"/>
+        <Path Fill="#67CEBA" Data="M43,27 Q44,39 56,40 Q44,41 43,53 Q42,41 30,40 Q42,39 43,27 Z"/>
+        <Path Fill="#6559DE" Data="M143,117 L147,102 L190,59 Q193,56 196,59 L204,67 Q207,70 204,73 L161,116 L143,120 Z"/>
+        <Path Stroke="#EDEAFF" StrokeThickness="3" Data="M184,65 L198,79 M148,104 L158,114"/>
+        <Ellipse Width="8" Height="8" Canvas.Left="215" Canvas.Top="103" Fill="#A7A2FA"/>
+        <Ellipse Width="7" Height="7" Canvas.Left="23" Canvas.Top="107" Fill="#C6C7F9"/>
+       </Canvas>
+      </Viewbox>
+      <TextBlock Name="EmptyTitle" Text="把想法变成清晰的提示词" FontSize="20" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"/>
+      <TextBlock Name="EmptyText" Text="在左侧写下想法，再点「开始优化」。&#x0a;成稿可以直接编辑、复制或继续完善。" Foreground="{StaticResource HintColor}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,12,0,0" LineHeight="24"/>
+      <ProgressBar Name="Progress" IsIndeterminate="True" Height="4" Background="#EDEEFF" BorderThickness="0" Foreground="{StaticResource Purple}" Margin="0,18,0,0" Width="185" Visibility="Collapsed"/>
+     </StackPanel>
+    </Grid>
+
+    <Border Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="23,0">
+     <DockPanel LastChildFill="True">
+      <Button DockPanel.Dock="Right" Name="Copy" Style="{StaticResource Action}" VerticalAlignment="Center" Height="43" FontSize="14" Padding="17,8" ToolTip="只复制优化稿正文 · Ctrl + Shift + C" IsEnabled="False">
+       <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE8C8;"/><TextBlock Name="CopyText" Text="复制提示词"/></StackPanel>
+      </Button>
+      <Button DockPanel.Dock="Right" Name="Export" Style="{StaticResource Outline}" VerticalAlignment="Center" Height="43" Margin="6,0,10,0" IsEnabled="False" ToolTip="保存优化稿为文本，或导出含解读的 Markdown">
+       <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE74E;"/><TextBlock Text="导出"/></StackPanel>
+      </Button>
+      <TextBlock Name="OutputCount" Style="{StaticResource Hint}" Text="等待输入" TextTrimming="CharacterEllipsis"/>
+     </DockPanel>
+    </Border>
+   </Grid>
+  </Border>
+ </Grid>
+ <Grid Grid.Row="2" Margin="27,0">
+  <DockPanel LastChildFill="True">
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+    <TextBlock Style="{StaticResource Icon}" Foreground="#77829C" Text="&#xE72E;" FontSize="13"/>
+    <TextBlock Style="{StaticResource Hint}" Text="历史记录仅在本机加密保存"/>
+   </StackPanel>
+   <TextBlock Name="Status" Style="{StaticResource Hint}" TextTrimming="CharacterEllipsis" Text="仅优化文字，点击优化后通过 Codex 发送给 ChatGPT。" AutomationProperties.LiveSetting="Polite"/>
+  </DockPanel>
+ </Grid>
+
+ <Grid Name="HistoryLayer" Grid.RowSpan="3" Background="#49151D39" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+  <Border Name="Shade" Background="Transparent"/>
+  <Border HorizontalAlignment="Right" Width="415" Background="White" Padding="24,22">
+   <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid><TextBlock Style="{StaticResource Header}" Text="历史记录" FontSize="20"/>
+     <Button Name="HideHistory" HorizontalAlignment="Right" Style="{StaticResource Sys}" Content="&#xE8BB;" ToolTip="关闭历史记录"/>
+    </Grid>
+    <TextBlock Grid.Row="1" Style="{StaticResource Hint}" Margin="0,10,0,16" TextWrapping="Wrap" LineHeight="21" Text="最近 20 次结果保存在这台电脑上。点击任一记录，恢复原文、补充要求和当时的成稿。"/>
+    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Recent" Margin="0,0,7,0"/></ScrollViewer>
+    <Button Grid.Row="3" Name="ClearHistory" Margin="0,16,0,0" Style="{StaticResource Outline}" Foreground="#B03951" Content="清空历史记录"/>
+   </Grid>
+  </Border>
+ </Grid>
+</Grid>
