@@ -228,4 +228,4 @@ aside{padding:16px 20px;background:#e2eee5;border-radius:12px;margin:16px 0}
 <p>同一 ChatGPT 登录，Codex CLI 0.177.3，同一模型 gpt-6.3-astra，快速、专业、深度分别保持 low、medium、high。两组各依次运行网页、汇报、脚本、脚本、汇报、网页。先旧后新，未随机交错，无并发。旧版固定相同模型并加计时观察点，新版调整了指令与输出结构。网络、服务负载和生成随机性未控制。</p>
 <p>以提交为零点。首段要求累计出现至少 24 个非空白正文字符，排除进度文案及 JSON 包装。旧版等全部处理完才有可见稿，使用 WPF 离屏渲染计时；新版在 WebView2 写入正文后跨两次动画帧取时。完整时间包括返回、校验、历史处理和界面更新。两种计时都是软件层的近似值，未用外部设备测屏幕像素。旧版和新版起点均是窗口已打开，未测从双击到首次生成结束的配对时间。</p>
 <p>桌面端已实际生成并核对最终文本，另用隔离测试历史检查加密恢复、深浅配色、专注阅读与建议操作。桌面复制在写系统剪贴板前截取并核对了正文，另测逐字符流式解码。浏览器样例测试覆盖 360–1440 像素布局、编辑、历史、字号、导出文本和建议替换。未操作真实个人历史、系统麦克风、剪贴板或桌面保存对话框，未在真实生成中断网或强制取消。</p>
-<p><a href="./index.html">试用网页样例</a>　<a href="https://github.com/yangwei251003/lixu-prompt-studio/tree/main/validation">复核原始数据和脚本</a></p></main></html>
+<p><a href="./index.html">试用网页样例</a>　<a href="https://github.com/yangwei251003/lixu-prompt-studio/tree/main/validation">复核原始数据和脚本</a></p></main><script src="./performance.js"></script></html>

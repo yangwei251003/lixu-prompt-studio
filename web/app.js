@@ -48,6 +48,22 @@ function inputs(){return {idea:idea.value,extra:extra.value,mode:state.mode};}
 function changed(){const a=state.entry;return !a||idea.value!==a.idea||extra.value!==a.extra||state.mode!==a.mode;}
 function dirty(){return state.entry?changed()||(editor.value!==state.entry.result.prompt&&editor.value!==state.exported):!!(idea.value.trim()||extra.value.trim());}
 function replace(go){ if(state.busy)return; if(dirty())ask('当前有尚未保存的输入或修改。要替换这些内容吗？',go,'替换');else{close();go();} }
+function replayIndex(input){
+ const prior=state.entry;
+ if(prior&&prior.idea===input.idea&&(prior.extra!==input.extra||editor.value!==prior.result.prompt))return -1;
+ return window.samples.findIndex(e=>e.result&&e.idea===input.idea&&e.mode===input.mode&&e.extra===input.extra);
+}
+async function carryTask(input){
+ const text=['模式：'+modes[input.mode],'想法：'+input.idea,input.extra&&'补充：'+input.extra,input.previous&&'上次稿件：'+input.previous].filter(Boolean).join('\n\n');
+ try{
+   await navigator.clipboard.writeText(text);
+   toast('已复制本地任务。请粘贴到桌面版，未在线生成。');
+ }catch{
+   const n=modal('请手动复制到桌面版');
+   const box=el('textarea');box.value=text;box.readOnly=true;box.setAttribute('aria-label','本地任务');
+   n.append(box);box.select();
+ }
+}
 function refresh(){
  if(oldIdea!==idea.value){oldIdea=idea.value;$('#count').textContent=Array.from(oldIdea).length.toLocaleString('zh-CN')+' 字';}
  show('#erase',!!idea.value&&!state.busy);
@@ -55,7 +71,12 @@ function refresh(){
  $$('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.mode===state.mode));
  const prior=state.entry,same=prior&&prior.idea===idea.value;
  const label=!same?'开始优化':!changed()&&prior.result.prompt===editor.value?'再优化一次':'继续优化';
- $('#cta').textContent=state.busy?'停止优化':label;
+ const canReplay=demo&&replayIndex(inputs())>=0;
+ $('#cta').textContent=state.busy?(demo?'停止回放':'停止优化'):demo?
+   !idea.value.trim()?'先输入想法':canReplay?'回放样例':'复制本地任务':label;
+ if(demo&&!state.busy&&idea.value.trim()&&!canReplay){
+   $('#modeDesc').textContent='复制后到桌面版使用。在线仅回放样例。';
+ }
  $('#shortcut').textContent=state.busy?'Esc':'Ctrl ↵';
  const copyText=state.busy?state.raw:editor.value;
  $('#copy').disabled=!copyText.trim()||(state.busy&&!state.whole);
@@ -224,8 +245,8 @@ function submit(){
  const input=inputs(),old=state.entry;
  input.previous=old&&old.idea===input.idea&&(old.extra!==input.extra||editor.value!==old.result.prompt)?editor.value:'';
  if(input.idea.length+input.extra.length+input.previous.length>60000){problem('本轮材料超过 6 万字符，请缩短输入后再试。内容未被截断。',false);return;}
- const example=window.samples.findIndex(e=>e.idea===input.idea&&e.mode===input.mode&&e.extra===input.extra&&!input.previous);
- if(demo&&(example<0||!window.samples[example].result)){problem('在线预览只提供内置样例。自定义内容请在桌面版优化。',false);return;}
+ const example=demo?replayIndex(input):-1;
+ if(demo&&example<0){void carryTask(input);return;}
  state.started=performance.now();state.id++;state.first=false;state.whole=false;state.raw=state.next='';state.editing=false;
  body.replaceChildren();busy(true);setPage('draft');
  if(innerWidth<=930||innerHeight<600)$('#result').scrollIntoView({block:'start'});
