@@ -203,6 +203,30 @@ function updateText(){
 }
 function load(e,live=false){
  state.entry=e; state.exported=null;
+ let compare=document.getElementById('reason-map');
+ if(!compare){
+  compare=document.createElement('details');
+  compare.id='reason-map';
+  compare.style='padding:10px 0;line-height:1.7;overflow-wrap:anywhere;max-height:38vh;overflow:auto';
+  document.getElementById('edit').closest('.titleRow').after(compare);
+ }
+ compare.replaceChildren(el('summary','逐段对照 · 原稿与生成依据'));
+ const changes=e.result.changes||[];
+ const original=el('p',e.idea);
+ original.style='padding:10px;background:#f4eee0;color:#493921';
+ compare.append(original);
+ for(const part of e.result.prompt.split(/\n+/).filter(Boolean)){
+  const row=document.createElement('details');
+  const title=el('summary',part);
+  title.style='cursor:pointer;margin-top:8px';
+  row.append(title);
+  const terms=new Set(part.match(/[\u4e00-\u9fa5]{2}|[a-z0-9]{3,}/gi)||[]);
+  const matches=changes.filter(reason=>[...terms].some(term=>String(reason).includes(term)));
+  row.append(el('b',matches.length?'共用关键词的改动记录':'整稿改动记录 · 本段无直接匹配'));
+  for(const reason of matches.length?matches:changes)row.append(el('p',String(reason)));
+  if(!changes.length)row.append(el('p','本次生成未附改动记录'));
+  compare.append(row);
+ }
  if(!live){setInputs(e);state.lastTime=null;$('#meta').title='';}
  editor.value=e.edited||e.result.prompt; e.result.prompt=e.result.prompt.replace(/\r\n/g,'\n');
  e.idea=e.idea.replace(/\r\n/g,'\n');e.extra=(e.extra||'').replace(/\r\n/g,'\n');
