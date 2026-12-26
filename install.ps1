@@ -1,12 +1,13 @@
 $ErrorActionPreference='Stop'
 $base=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\PromptStudio'
-$dir=Join-Path $base 'Lixu2'
+$dir=Join-Path $base 'Lixu21'
+$v2=Join-Path $base 'Lixu2\Lixu.exe'
 $old=Join-Path $base 'PromptStudio.exe'
 $app=Join-Path $dir 'Lixu.exe'
 $lnk=Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) '提示词优化器.lnk'
 $ws=New-Object -ComObject WScript.Shell
 $exists=Test-Path -LiteralPath $lnk
-if($exists -and $ws.CreateShortcut($lnk).TargetPath -notin @($old,$app)){throw 'Unrelated shortcut exists.'}
+if($exists -and $ws.CreateShortcut($lnk).TargetPath -notin @($old,$v2,$app)){throw 'Unrelated shortcut exists.'}
 if((Test-Path -LiteralPath $app) -and (Get-Item -LiteralPath $app).VersionInfo.ProductName -ne '理序 Prompt Studio'){throw 'Unrelated target.'}
 if(-not (Test-Path -LiteralPath $dir)){New-Item -ItemType Directory -Path $dir -Force | Out-Null}
 foreach($p in @($base,$dir)){
@@ -25,12 +26,14 @@ if(-not $p.WaitForExit(70000)){throw 'Startup check timed out. Existing link rem
 if($p.ExitCode -ne 0){throw "Startup check failed $($p.ExitCode). Check Codex sign-in. Existing link remains unchanged."}
 $backup=Join-Path $base 'Lixu-1.lnk'
 if($exists -and ($ws.CreateShortcut($lnk).TargetPath -eq $old) -and -not (Test-Path -LiteralPath $backup)){Copy-Item -LiteralPath $lnk -Destination $backup}
+$v2Backup=Join-Path $base 'Lixu-2.0.lnk'
+if($exists -and ($ws.CreateShortcut($lnk).TargetPath -eq $v2) -and -not (Test-Path -LiteralPath $v2Backup)){Copy-Item -LiteralPath $lnk -Destination $v2Backup}
 $shortcut=$ws.CreateShortcut($lnk)
 $shortcut.TargetPath=$app
 $shortcut.WorkingDirectory=$dir
 $shortcut.Arguments=''
 $shortcut.IconLocation=$app+',0'
-$shortcut.Description='理序 2 · 把口述需求变成可执行的提示词'
+$shortcut.Description='理序 2.1 · 把口述需求变成可执行的提示词'
 $shortcut.WindowStyle=1
 $shortcut.Save()
 $check=$ws.CreateShortcut($lnk)

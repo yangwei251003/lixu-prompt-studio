@@ -13,11 +13,16 @@ namespace PromptStudio {
 #if BENCH
     string began;
     string copied;
+    static bool visionCheck, switchCheck;
+    string code;
     int first;
 #endif
     bool failed;
     static bool SetupTest(string[] args){
 #if BENCH
+        if(args.Length==1 && (args[0]=="--vision-check" || args[0]=="--switch-check")){
+            visionCheck=args[0]=="--vision-check";switchCheck=!visionCheck;jobs=new string[0];return true;
+        }
         if(args.Length>0 && args[0]=="--bench"){
             jobs=args.Skip(1).Where(x=>System.Text.RegularExpressions.Regex.IsMatch(x,@"^[013]-[1-9]$")).ToArray();
             return true;
@@ -36,13 +41,16 @@ namespace PromptStudio {
     async void TestReady(){
         try{
             if(index>=0)return;
-            string ok=await core.ExecuteScriptAsync("Boolean(document.querySelector('#run').offsetWidth>120 && document.querySelector('#idea').offsetHeight>50 && document.querySelector('#account').classList.contains('online'))");
+            string ok=await core.ExecuteScriptAsync("Boolean(document.querySelector('#run').offsetWidth>120 && document.querySelector('#idea').offsetHeight>50 && document.querySelector('#model').options.length>0 && !document.querySelector('#effort').disabled)");
             if(ok!="true"){TestError("initial layout "+ok);return;}
 #if BENCH
-            Console.WriteLine("Native web ready ms "+warmMs);
+            Console.WriteLine("Native web ready ms "+warmMs+" workspace="+engine.WorkspaceReady);
             Directory.CreateDirectory("bench/runs");
+            Console.WriteLine("Models "+offered.Length+" vision "+offered.Count(c=>c.vision));
+            if(visionCheck||switchCheck){await CheckSelection();return;}
             if(jobs.Length==0){
                 await SaveFrame("home-final");
+                await CheckControls();
                 var samples=Data.Json.Deserialize<Entry[]>(Data.Resource("samples.js").Substring("window.samples=".Length).TrimEnd('\n',';','\r'));
                 history.Add(samples[0]);
                 var journal=new Journal(testFile);journal.Load();
@@ -88,12 +96,83 @@ namespace PromptStudio {
         var id=jobs[index];info=null;first=0;
         if(File.Exists("bench/runs/new-"+id+".json")) {NextTest();return;}
         var entry=Data.Json.Deserialize<Entry[]>(Data.Resource("cases.json"))[int.Parse(id.Split('-')[0])];
+        // Reproduce the original 2.0 benchmark only for the numbered test cases.
+        entry.model="gpt-6.3-astra";entry.effort=new[]{"low","medium","high"}[entry.mode];
         began=DateTimeOffset.Now.ToString("o");
         Console.WriteLine("new "+id+" "+began);
         Send(new{kind="test",entry});
 #endif
     }
 #if BENCH
+    async Task CheckControls(){
+        string test=await core.ExecuteScriptAsync(@"(()=>{
+          const q=s=>document.querySelector(s), e=q('#effort'), opts=Array.from(q('#model').options);
+          const expected=['low','medium','xhigh'];
+          for(let i=0;i<3;i++){
+            document.querySelectorAll('[data-mode]')[i].click();
+            if(e.value!==expected[i])return 'default '+i+' '+e.value;
+          }
+          if(!opts.length || e.disabled)return 'selectors';
+          const canvas=document.createElement('canvas');canvas.width=120;canvas.height=120;
+          canvas.toBlob(blob=>{
+            const dt=new DataTransfer();dt.items.add(new File([blob],'a.png',{type:'image/png'}));
+            q('#idea').dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+          });
+          return 'ok';
+        })()");
+        if(test!="\"ok\"")throw new Exception(test);
+        await Task.Delay(350);
+        await core.ExecuteScriptAsync(@"(()=>{
+          const c=document.createElement('canvas');
+          c.toBlob(blob=>{
+            const dt=new DataTransfer();dt.items.add(new File([blob],'b.jpg',{type:'image/jpeg'}));
+            document.dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));
+          },'image/jpeg');
+        })()");
+        await Task.Delay(350);
+        var count=await core.ExecuteScriptAsync("document.querySelectorAll('.photo').length");
+        if(count!="2")throw new Exception("paste/drop "+count);
+        await core.ExecuteScriptAsync("document.querySelector('.thumb').click()");
+        if(await core.ExecuteScriptAsync("!!document.querySelector('dialog[open] .zoom')")!="true")throw new Exception("preview");
+        await core.ExecuteScriptAsync("document.querySelector('#close').click();document.querySelector('.remove').click();document.querySelector('.remove').click();document.querySelector('[data-mode=\"1\"]').click();");
+        if(await core.ExecuteScriptAsync("document.querySelectorAll('.photo').length")!="0")throw new Exception("remove");
+        Console.WriteLine("PASS mode defaults, synthetic clipboard/drop, preview and remove");
+    }
+    async Task CheckSelection(){
+        index=0;
+        code="Q"+new Random().Next(10000,99999);
+        var mode=await core.ExecuteScriptAsync(@"(()=>{
+            const q=s=>document.querySelector(s),m=q('#model'),e=q('#effort');
+            m.selectedIndex=0;m.dispatchEvent(new Event('change'));
+            q('[data-mode=""2""]').click();
+            if(e.value!=='xhigh')return e.value;
+            if(!"+(visionCheck?"true":"false")+@"){
+                q('[data-mode=""1""]').click();
+                m.selectedIndex=1;m.dispatchEvent(new Event('change'));e.value='low';e.dispatchEvent(new Event('change'));
+                q('#idea').value='帮我写个介绍图书馆新书的公众号推文，面向大一新生，正文限 300 字。';
+                return e.value;
+            }
+            q('#idea').value='请把参考图整理成一份能让设计师复现标牌的提示词。准确抄录图片上的编号，说明图形、颜色和左右位置，保留原图文字。';
+            const canvas=document.createElement('canvas');canvas.width=1100;canvas.height=480;
+            const g=canvas.getContext('2d');g.fillStyle='#faf4da';g.fillRect(0,0,1100,480);
+            g.fillStyle='#156957';g.beginPath();g.arc(210,240,140,0,Math.PI*2);g.fill();
+            g.fillStyle='#b8392c';g.font='bold 146px Arial';g.fillText('"+code+@"',430,292);
+            canvas.toBlob(blob=>{const dt=new DataTransfer();dt.items.add(new File([blob],'card.png',{type:'image/png'}));q('#files').files=dt.files;q('#files').dispatchEvent(new Event('change'));});
+            return e.value;
+        })()");
+        if(mode!=(visionCheck?"\"xhigh\"":"\"low\""))throw new Exception("effort "+mode);
+        if(visionCheck){
+            for(int i=0;i<50;i++){
+                await Task.Delay(100);
+                if(await core.ExecuteScriptAsync("!!document.querySelector('.photo img')")=="true")break;
+            }
+            if(await core.ExecuteScriptAsync("document.querySelectorAll('.photo img').length")!="1")throw new Exception("image attach");
+        }
+        await Task.Delay(150);
+        await SaveFrame(visionCheck?"vision-input":"switch-input");
+        Console.WriteLine("Request "+mode+" image-only code "+(visionCheck?code:"none"));
+        await core.ExecuteScriptAsync("document.querySelector('#run').click()");
+    }
     async Task SaveFrame(string name) {
         using(var f=File.Create("bench/runs/"+name+".png"))
             await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,f);
@@ -102,6 +181,16 @@ namespace PromptStudio {
     async void Metric(BridgeMessage m){
 #if BENCH
         try{
+            if(visionCheck||switchCheck){
+                if(m.name!="full"||info==null)return;
+                var entry=history.Items[0];
+                var body=info.result.prompt;
+                Console.WriteLine("RESULT "+info.model+" "+entry.effort+" "+info.channel+" "+m.ms+"ms "+body);
+                if(entry.imageCount!=(visionCheck?1:0)||entry.effort!=(visionCheck?"xhigh":"low")||!body.Any()||
+                    (visionCheck?!body.Contains(code):entry.model!=offered[1].model))throw new Exception("Selection/image validation");
+                await SaveFrame(visionCheck?"vision-result":"switch-result");
+                Console.WriteLine("PASS live model and input check");Close();return;
+            }
             if(index<0||index>=jobs.Length)return;
             string id=jobs[index];
             if(m.name=="first"){

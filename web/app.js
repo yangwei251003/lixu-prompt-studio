@@ -3,6 +3,7 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const native=location.origin==='https://lixu.invalid' && window.chrome?.webview, demo=!native;
 const paths={
+ photo:'M4 4h16v16H4zM4 17l6-6 5 5 2-2 3 3M16 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
  pen:'M14 5l5 5M4 20l5-1L21 7l-5-5L4 14zM13 20h8',
  history:'M3 11a9 9 0 1 1 2.6 7M3 5v6h5m4-4v5l3 2',
  tune:'M4 7h3m4 0h9M4 17h9m4 0h3M11 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0m6 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
@@ -36,6 +37,105 @@ const send=(kind,payload={})=>{ if(native)native.postMessage({kind,...payload});
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function btn(text,fn,cls){const n=el('button',text,cls);n.type='button';n.onclick=fn;return n;}
 const show=(s,on)=>$(s).hidden=!on;
+const model=$('#model'),effort=$('#effort'),photos=$('#photos'),paper=$('.paper');
+let catalog=[],pictures=[],pending=false,revision=0,lastRevision=0;
+const defaults=['low','medium','xhigh'];
+const effortName=s=>({low:'Low',medium:'Medium',high:'High',xhigh:'XHigh',max:'Max',ultra:'Ultra',persistent:'Persistent',minimal:'Minimal',none:'None'})[s]||s;
+function activeModel(){return catalog.find(c=>c.model===model.value);}
+function applyEffort(wanted=defaults[state.mode]){
+ const c=activeModel();
+ effort.replaceChildren();
+ if(!c)return;
+ for(const key of c.efforts)effort.add(new Option(effortName(key),key));
+ effort.value=c.efforts.includes(wanted)?wanted:(c.efforts.includes(c.standard)?c.standard:c.efforts[0]);
+ if(effort.value!==wanted)toast('当前模型不支持 '+effortName(wanted)+'，已选 '+effortName(effort.value)+'。');
+}
+function configure(models){
+ let preferred=catalog.length?model.value:'',was=catalog.length?effort.value:'';
+ if(!preferred)try{preferred=localStorage.getItem('lixu-model');}catch{}
+ catalog=models;
+ model.replaceChildren();
+ for(const c of catalog)model.add(new Option(c.label||c.model,c.model));
+ if(!catalog.length){model.add(new Option('请检测登录',''));refresh();return;}
+ const found=catalog.find(c=>c.model===preferred);
+ model.value=(found||catalog.find(c=>c.preferred)||catalog[0]).model;
+ applyEffort(was&&found&&found.efforts.includes(was)?was:defaults[state.mode]);
+ if(preferred&&!found)toast('上次的模型已不可用，请核对当前选择。');
+ refresh();
+}
+model.onchange=()=>{
+ const c=activeModel();
+ if(!c)return;
+ try{localStorage.setItem('lixu-model',c.model);}catch{}
+ applyEffort(effort.value);refresh();
+};
+effort.onchange=refresh;
+function redraw(){
+ photos.replaceChildren();photos.hidden=!pictures.length;
+ pictures.forEach((url,i)=>{
+   const tile=el('div',undefined,'photo'),img=el('img');
+   img.alt='图 '+(i+1);img.src=url;
+   const preview=btn('',()=>{const n=modal('图 '+(i+1)+' / '+pictures.length);const full=img.cloneNode();full.className='zoom';n.append(full);},'thumb');
+   preview.append(img,el('span',String(i+1)));
+   const remove=btn('×',()=>{if(!state.busy&&!pending){pictures.splice(i,1);revision++;redraw();refresh();}},'remove');
+   remove.setAttribute('aria-label','移除图 '+(i+1));tile.append(preview,remove);photos.append(tile);
+ });
+}
+function wipePhotos(){pictures=[];revision++;lastRevision=revision;redraw();}
+async function encodeImage(file){
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('支持 PNG、JPEG、WebP 图片。');
+ if(file.size>20*1024*1024)throw Error('单张原图请控制在 20 MB 以内。');
+ const img=await createImageBitmap(file);
+ try{
+  const scale=Math.min(1,2560/Math.max(img.width,img.height));
+  const canvas=el('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  let url=file.type==='image/png'?canvas.toDataURL('image/png'):'';
+  if(!url||url.length>2100000)url=canvas.toDataURL('image/jpeg',.94);
+  if(url.length>3900000)url=canvas.toDataURL('image/jpeg',.84);
+  if(!url.startsWith('data:image/'))throw Error('图片解码失败。');
+  return url;
+ }finally{img.close();}
+}
+async function attach(files){
+ if(state.busy||pending||!files.length)return;
+ if(demo){toast('图片理解请使用桌面版，网页仅回放示例。');return;}
+ if(pictures.length+files.length>4){toast('最多添加 4 张图片。');return;}
+ pending=true;refresh();
+ try{
+  const next=[...pictures];
+  for(const f of files)next.push(await encodeImage(f));
+  if(next.reduce((n,s)=>n+s.length,0)>9000000)throw Error('图片总量过大，请分批添加或缩小图片。');
+  pictures=next;revision++;redraw();
+  if(!extra.value.trim()&&innerWidth>930)$('#extraBox').open=false;
+  idea.focus();
+  toast('已添加图片，开始优化时才会发送给 Codex。');
+ }catch(e){toast(e instanceof DOMException?'图片无法解码，请重新截图或换一张图片。':e.message);}
+ finally{pending=false;refresh();}
+}
+$('#attach').onclick=()=>{if(demo)toast('图片理解请使用桌面版。');else $('#files').click();};
+$('#files').onchange=e=>{const files=[...e.target.files];e.target.value='';attach(files);};
+document.addEventListener('paste',e=>{
+ if(dialog.open||e.target===editor)return;
+ const files=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));
+ if(files.length){e.preventDefault();attach(files);}
+});
+document.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();paper.classList.add('over');}});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)paper.classList.remove('over');});
+document.addEventListener('drop',e=>{e.preventDefault();paper.classList.remove('over');if(!dialog.open)attach([...e.dataTransfer.files]);});
+function updateControls(){
+ const c=activeModel();
+ model.disabled=effort.disabled=demo||state.busy||!c;
+ $('#attach').disabled=pending||state.busy||pictures.length>=4;
+ for(const b of $$('.remove'))b.disabled=pending||state.busy;
+ $('#run').disabled=pending||(!state.busy&&!c);
+ if(pending)$('#cta').textContent='正在处理图片';
+ if(!state.busy&&pictures.length)$('#privacy').textContent='图片随本轮提交，历史只保存文字和图片数量';
+ else if(native)$('#privacy').textContent='仅在优化时向 Codex 提交内容，历史记录在本机加密保存';
+ if(!state.busy&&pictures.length&&c&&!c.vision)$('#modeDesc').textContent='该模型不支持图片，请换用可读图的模型。';
+ else if(!state.busy&&pictures.length&&!state.entry)$('#meta').textContent='已添加 '+pictures.length+' 张参考图';
+ if(!state.busy&&state.entry?.model&&!state.lastTime)$('#meta').title=state.entry.model+' · '+effortName(state.entry.effort)+' · '+state.entry.imageCount+' 张图';
+}
 function toast(msg){clearTimeout(toastTimer);$('#toast').textContent=msg;show('#toast',true);toastTimer=setTimeout(()=>show('#toast',false),3000);}
 function problem(msg,retry=true){$('#problem').textContent=msg;show('#retry',retry);show('#notice',true);}
 function modal(title){$('#modalTitle').textContent=title;const nodes=$('#dialogBody');nodes.replaceChildren();if(!dialog.open)dialog.showModal();return nodes;}
@@ -44,10 +144,10 @@ function ask(text,go,label='继续'){
  const n=modal('请确认');n.append(el('p',text,'hint'));const a=el('div',undefined,'choices');
  a.append(btn('取消',close,'outline'),btn(label,()=>{close();go();},'primary'));n.append(a);
 }
-function inputs(){return {idea:idea.value,extra:extra.value,mode:state.mode};}
-function changed(){const a=state.entry;return !a||idea.value!==a.idea||extra.value!==a.extra||state.mode!==a.mode;}
-function dirty(){return state.entry?changed()||(editor.value!==state.entry.result.prompt&&editor.value!==state.exported):!!(idea.value.trim()||extra.value.trim());}
-function replace(go){ if(state.busy)return; if(dirty())ask('当前有尚未保存的输入或修改。要替换这些内容吗？',go,'替换');else{close();go();} }
+function inputs(){return {idea:idea.value,extra:extra.value,mode:state.mode,model:model.value,effort:effort.value,images:[...pictures]};}
+function changed(){const a=state.entry;return !a||idea.value!==a.idea||extra.value!==a.extra||state.mode!==a.mode||revision!==lastRevision||!!(a.model&&(a.model!==model.value||a.effort!==effort.value));}
+function dirty(){return state.entry?changed()||(editor.value!==state.entry.result.prompt&&editor.value!==state.exported):!!(idea.value.trim()||extra.value.trim()||pictures.length);}
+function replace(go){ if(state.busy||pending)return; if(dirty())ask('当前有尚未保存的输入或修改。要替换这些内容吗？',go,'替换');else{close();go();} }
 function replayIndex(input){
  const prior=state.entry;
  if(prior&&prior.idea===input.idea&&(prior.extra!==input.extra||editor.value!==prior.result.prompt))return -1;
@@ -83,9 +183,13 @@ function refresh(){
  $('#export').disabled=!editor.value.trim()||state.busy;
  $('#meta').textContent=state.busy?(state.whole?'正文可复制':state.raw.length?'正在撰写 · '+state.raw.length+' 字':'正在生成'):
   prior?(changed()?'当前显示上一稿':!editor.value?'等待补充':Array.from(editor.value).length+' 字 · '+(editor.value!==prior.result.prompt?'已编辑':state.lastTime?state.lastTime.toFixed(1)+' 秒':modes[state.mode])):(idea.value.trim()?'准备就绪':'等待输入');
+ updateControls();
  if(!state.busy&&lastDirty!==dirty()){lastDirty=!lastDirty;send('dirty',{dirty:lastDirty});}
 }
-function setInputs(e){idea.value=e.idea||'';extra.value=e.extra||'';state.mode=e.mode??1;if(e.extra)$('#extraBox').open=true;}
+function setInputs(e){idea.value=e.idea||'';extra.value=e.extra||'';state.mode=e.mode??1;wipePhotos();
+ if(catalog.some(c=>c.model===e.model))model.value=e.model;
+ applyEffort(e.effort||defaults[state.mode]);
+ if(e.extra)$('#extraBox').open=true;}
 function reset(e={}){state.entry=null;state.lastTime=null;state.exported=null;state.raw='';state.editing=false;editor.value='';setInputs(e);show('#notice',false);show('#badge',false);$('#meta').title='';$('#extra').placeholder='受众、交付形式、参考风格，或不希望出现的内容';setPage('draft');refresh();idea.focus();idea.setSelectionRange(idea.value.length,idea.value.length);}
 function paintText(text){
  const fragment=document.createDocumentFragment();
@@ -178,6 +282,7 @@ function editing(on){
 }
 function busy(on){
  state.busy=on;
+ const compare=document.getElementById('reason-map');if(compare)compare.hidden=on;
  for(const b of $$('[data-mode],#history,#samples,#paste,#fresh,#account,[data-page]:not(#draftTab),#dictation'))b.disabled=on;
  idea.readOnly=extra.readOnly=on;
  $('#run').classList.toggle('busy',on);icon($('#run i'),on?'stop':'shine');
@@ -203,6 +308,7 @@ function updateText(){
 }
 function load(e,live=false){
  state.entry=e; state.exported=null;
+ if(live)lastRevision=revision;
  let compare=document.getElementById('reason-map');
  if(!compare){
   compare=document.createElement('details');
@@ -210,9 +316,9 @@ function load(e,live=false){
   compare.style='padding:10px 0;line-height:1.7;overflow-wrap:anywhere;max-height:38vh;overflow:auto';
   document.getElementById('edit').closest('.titleRow').after(compare);
  }
- compare.replaceChildren(el('summary','逐段对照 · 原稿与生成依据'));
+ compare.open=false;compare.replaceChildren(el('summary','逐段对照 · 原稿与生成依据'));
  const changes=e.result.changes||[];
- const original=el('p',e.idea);
+ const original=el('p',[e.idea,e.extra,e.imageCount?e.imageCount+' 张参考图片':''].filter(Boolean).join(' · '));
  original.style='padding:10px;background:#f4eee0;color:#493921';
  compare.append(original);
  for(const part of e.result.prompt.split(/\n+/).filter(Boolean)){
@@ -227,7 +333,7 @@ function load(e,live=false){
   if(!changes.length)row.append(el('p','本次生成未附改动记录'));
   compare.append(row);
  }
- if(!live){setInputs(e);state.lastTime=null;$('#meta').title='';}
+ if(!live){setInputs(e);if(e.imageCount)toast('历史不保存原图。需要继续看图时，请重新添加 '+e.imageCount+' 张图片。');state.lastTime=null;$('#meta').title='';}
  editor.value=e.edited||e.result.prompt; e.result.prompt=e.result.prompt.replace(/\r\n/g,'\n');
  e.idea=e.idea.replace(/\r\n/g,'\n');e.extra=(e.extra||'').replace(/\r\n/g,'\n');
  editing(false);$('#extra').placeholder='写下想改的地方，或在「方向建议」里选择答案。';
@@ -242,6 +348,7 @@ function receive(m){
  if(['stage','text','done','failed'].includes(m.kind)&&!state.busy)return;
  switch(m.kind){
   case 'account':
+   if(m.models)configure(m.models);
    $('#accountName').textContent=m.label;$('#account').classList.toggle('online',m.ok);
    $('#account').title=m.tip||'检测本机 ChatGPT 登录状态';
    if(m.error&&!state.busy)problem(m.error,false);
@@ -259,16 +366,25 @@ function receive(m){
   case 'done':
    busy(false);state.lastTime=(performance.now()-state.started)/1000;
    $('#meta').title=m.info||'';load(m.entry,true);if(m.warning)problem(m.warning,false);break;
+  case 'pasteImage':{
+   const bytes=Uint8Array.from(atob(m.url.split(',')[1]),ch=>ch.charCodeAt(0));
+   attach([new Blob([bytes],{type:'image/png'})]);break;
+  }
   case 'paste':idea.focus();idea.setRangeText(m.text,idea.selectionStart,idea.selectionEnd,'end');refresh();break;
   case 'test':reset(m.entry);$('#run').click();break;
  }
 }
 function submit(){
  if(state.busy){cancel();return;}
- if(!idea.value.trim()){idea.focus();problem('先写下想法，或选择一个示例。',false);return;}
+ if(!activeModel()||pending)return;
+ if(pictures.length&&!activeModel().vision){problem('该模型无法读图，请换用支持图片的模型。',false);return;}
+ if(!idea.value.trim()&&!pictures.length){idea.focus();problem('先写下想法，或选择一个示例。',false);return;}
  const input=inputs(),old=state.entry;
- input.previous=old&&old.idea===input.idea&&(old.extra!==input.extra||editor.value!==old.result.prompt)?editor.value:'';
+ input.previous=old&&revision===lastRevision&&old.idea===input.idea&&(old.extra!==input.extra||editor.value!==old.result.prompt)?editor.value:'';
  if(input.idea.length+input.extra.length+input.previous.length>60000){problem('本轮材料超过 6 万字符，请缩短输入后再试。内容未被截断。',false);return;}
+ if(old?.imageCount && !pictures.length && old.idea===input.idea && lastRevision===revision){
+   problem('历史仅保存文字。请重新添加参考图，或修改原始想法后再以纯文字提交。',false);return;
+ }
  const example=demo?replayIndex(input):-1;
  if(demo&&example<0){void carryTask(input);return;}
  state.started=performance.now();state.id++;state.first=false;state.whole=false;state.raw=state.next='';state.editing=false;
@@ -344,7 +460,7 @@ $('#export').onclick=()=>{const n=modal('导出文件');recent(n,'纯文本  .tx
 $('#samples').onclick=()=>{const n=modal('从示例开始');window.samples.forEach((e,i)=>{if(!demo||e.result)recent(n,examples[i],modes[e.mode]+'　·　'+e.idea.slice(0,35)+'…',()=>sample(i));});};
 $('#keys').onclick=()=>{const n=modal('快捷键');for(const [title,key] of Object.entries({'开始或继续优化':'Ctrl + Enter','复制提示词':'Ctrl + Shift + C','导出':'Ctrl + S','新建':'Ctrl + N','历史记录':'Ctrl + H','系统语音输入':'Win + H','退出专注或停止生成':'Esc'})){const r=el('div',undefined,'pref');r.append(el('span',title),el('kbd',key));n.append(r);}};
 $$('[data-example]').forEach(b=>b.onclick=()=>sample(+b.dataset.example));
-$$('[data-mode]').forEach(b=>b.onclick=()=>{state.mode=+b.dataset.mode;refresh();});
+$$('[data-mode]').forEach(b=>b.onclick=()=>{if(state.mode!==+b.dataset.mode){state.mode=+b.dataset.mode;applyEffort();}refresh();});
 $$('[data-page]').forEach(b=>b.onclick=()=>setPage(b.dataset.page));
 for(const field of [idea,extra,editor])field.addEventListener('input',refresh);
 document.addEventListener('keydown',e=>{
@@ -358,5 +474,5 @@ document.addEventListener('keydown',e=>{
 try{Object.assign(state.prefs,JSON.parse(localStorage.getItem('lixu-prefs')||'{}'));}catch{}
 applyPrefs();reset();if(innerHeight<610&&innerWidth>930)$('#extraBox').open=false;
 if(native){native.addEventListener('message',e=>receive(e.data));send('ready');}
-else{show('#demoNotice',true);$('#accountName').textContent='样例预览';$('#privacy').textContent='样例仅在当前页面回放，不连接个人账号';}
+else{configure([{model:'demo',label:'样例回放',efforts:['low','medium','high','xhigh'],standard:'medium'}]);show('#demoNotice',true);$('#accountName').textContent='样例预览';$('#privacy').textContent='样例仅在当前页面回放，不连接个人账号';}
 })();

@@ -165,9 +165,9 @@ namespace PromptStudio
             try {
                 File.WriteAllText(rules,Data.Resource("editor.txt"),Utf8);
                 File.WriteAllText(schema,Data.Resource("response.schema.json"),Utf8);
-                string flags=Flags;
-                if(material.mode==0) flags=flags.Replace("effort=medium","effort=low");
-                if(material.mode==2) flags=flags.Replace("effort=medium","effort=high");
+                if(!System.Text.RegularExpressions.Regex.IsMatch(material.model,@"^[a-zA-Z0-9][a-zA-Z0-9._-]*$")||
+                   !System.Text.RegularExpressions.Regex.IsMatch(material.effort,@"^[a-zA-Z0-9_-]+$"))throw new FriendlyError("模型设置无效。");
+                string flags=Flags.Replace("exec --","exec -m "+material.model+" --").Replace("effort=medium","effort="+material.effort);
                 string args=flags+" -c \"model_instructions_file='"+rules.Replace('\\','/')+"'\" --output-schema \""+schema+"\" -";
                 var result=Run(cli,args,dir,payload,240,cancel);
                 cancel.ThrowIfCancellationRequested();

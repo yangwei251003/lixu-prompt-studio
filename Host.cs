@@ -14,17 +14,20 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("理序 · 提示词优化器")]
 [assembly: AssemblyProduct("理序 Prompt Studio")]
-[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
 namespace PromptStudio {
     public sealed class BridgeMessage {
         public string kind="",idea="",extra="",previous="",title="",text="",format="",name="";
         public int id,mode,ms;
+        public string model="",effort="";
+        public string[] images;
         public bool dirty;
     }
     public partial class Studio:Form {
         const string Origin="https://lixu.invalid/";
         readonly WebView2 web=new WebView2{Dock=DockStyle.Fill,DefaultBackgroundColor=Color.FromArgb(238,242,237)};
         readonly StreamEngine engine=new StreamEngine();
+        StreamEngine.Choice[] offered=new StreamEngine.Choice[0];
         readonly Journal history;
         readonly bool testing;
         readonly string testFile;
@@ -50,15 +53,16 @@ namespace PromptStudio {
             }
             Directory.CreateDirectory(Codex.Home);
             testFile=Path.Combine(Codex.Home,"test-"+Guid.NewGuid().ToString("N")+".bin");
-            string path=test?testFile:Path.Combine(Codex.Home,"recent-v2.bin");
+            string path=test?testFile:Path.Combine(Codex.Home,"recent-v21.bin");
             history=new Journal(path);
             try {
                 if(!test){
-                    string marker=Path.Combine(Codex.Home,"v2-initialized");
-                    string old=Path.Combine(Codex.Home,"recent.bin");
+                    string marker=Path.Combine(Codex.Home,"v21-initialized");
+                    string old=Path.Combine(Codex.Home,"recent-v2.bin");
+                    if(!File.Exists(old)&&!File.Exists(Path.Combine(Codex.Home,"v2-initialized")))old=Path.Combine(Codex.Home,"recent.bin");
                     if(!File.Exists(marker)){
                         if(!File.Exists(path)&&File.Exists(old))File.Copy(old,path,false);
-                        File.WriteAllText(marker,"v2");
+                        File.WriteAllText(marker,"v21");
                     }
                 }
                 history.Load();
@@ -83,7 +87,7 @@ namespace PromptStudio {
         void Toast(string text){Send(new{kind="toast",text});}
         async Task Boot(){
             try{
-                var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Codex.Home,testing?"test-browser":"browser"));
+                var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Codex.Home,testing?"test-browser21":"browser21"));
                 await web.EnsureCoreWebView2Async(env);core=web.CoreWebView2;
                 core.Settings.AreDevToolsEnabled=false;
                 core.Settings.AreHostObjectsAllowed=false;
@@ -137,8 +141,16 @@ namespace PromptStudio {
                     case "history":Send(new{kind="history",items=history.Items,open=true});break;
                     case "clear":history.Items.Clear();history.Save();blockHistory=false;Toast("已清空本版本的历史记录。");break;
                     case "paste":
-                        if(Clipboard.ContainsText())Send(new{kind="paste",text=Clipboard.GetText()});
-                        else Toast("剪贴板中没有文本。");break;
+                        if(Clipboard.ContainsImage()){
+                            using(var img=Clipboard.GetImage())
+                            using(var buf=new MemoryStream()){
+                                if(img==null || (long)img.Width*img.Height>32000000){Toast("无法读取图片，请先缩小或直接选择文件。");break;}
+                                img.Save(buf,System.Drawing.Imaging.ImageFormat.Png);
+                                if(buf.Length>10000000){Toast("图片过大，请使用文件选择按钮。");break;}
+                                Send(new{kind="pasteImage",url="data:image/png;base64,"+Convert.ToBase64String(buf.ToArray())});
+                            }
+                        }else if(Clipboard.ContainsText())Send(new{kind="paste",text=Clipboard.GetText()});
+                        else Toast("剪贴板中没有可用的文字或图片。");break;
                     case "copy":
 #if BENCH
                         if(testing){copied=m.text;break;}
@@ -156,35 +168,62 @@ namespace PromptStudio {
             try{
                 await engine.Warm();
                 warmMs=started.ElapsedMilliseconds;
-                Send(new{kind="account",ok=true,label="Codex 已连接",tip="正在使用本机 ChatGPT 登录。点击重新检测。"});
+                offered=engine.Choices;
+                Send(new{kind="account",ok=engine.WorkspaceReady,models=offered,
+                    label=engine.WorkspaceReady?"Codex 已连接":"已登录 · 待重连",
+                    tip=engine.WorkspaceReady?"已核对 ChatGPT 登录与工作区。点击重新检测。":"工作区未连通，点击重新检测。",
+                    error=engine.WorkspaceReady?null:"已用 ChatGPT 登录，暂时无法确认工作区连接。可继续编辑，稍后点击右上角重新检测。"});
                 if(testing)TestReady();
             }catch(Exception e){
                 if(testing){TestError(e.ToString());return;}
                 bool login=e is FriendlyError;
-                Send(new{kind="account",ok=false,label=login?"检测登录":"兼容模式",error=login?e.Message:"流式连接暂不可用。可再次检测，提交时若仍不可用将尝试兼容模式。"});
+                if(!login && offered.Length==0)offered=new[]{new StreamEngine.Choice{model="gpt-6.3-astra",label="GPT-6.3-Astra",preferred=true,vision=false,
+                    standard="medium",efforts=new[]{"low","medium","high","xhigh"}}};
+                Send(new{kind="account",ok=false,models=offered,label=login?"检测登录":"兼容模式",error=login?e.Message:"流式连接暂不可用。可再次检测，提交时若仍不可用将尝试兼容模式。"});
             }finally{busyCheck=false;}
         }
         async void Generate(BridgeMessage m){
             int id=m.id;
-            var entry=new Entry{idea=m.idea??"",extra=m.extra??"",mode=m.mode};
-            if(m.mode<0||m.mode>2||String.IsNullOrWhiteSpace(entry.idea)||entry.idea.Length+entry.extra.Length+(m.previous??"").Length>60000){
+            var images=m.images??new string[0];
+            var selected=offered.FirstOrDefault(c=>c.model==m.model);
+            if(selected==null || !selected.efforts.Contains(m.effort) || (images.Length>0 && !selected.vision)){
+                Send(new{kind="failed",id,text="请重新检测 Codex 并选择支持当前输入的模型和推理强度。"});return;
+            }
+            if(images.Length>4 || images.Sum(i=>(long)(i??"").Length)>9000000 || !images.All(ValidImage)){
+                Send(new{kind="failed",id,text="图片格式或大小不符合要求，请减少图片后重试。"});return;
+            }
+            var entry=new Entry{idea=m.idea??"",extra=m.extra??"",mode=m.mode,model=m.model,effort=m.effort,imageCount=images.Length};
+            if(m.mode<0||m.mode>2||(images.Length==0 && String.IsNullOrWhiteSpace(entry.idea))||entry.idea.Length+entry.extra.Length+(m.previous??"").Length>60000){
                 Send(new{kind="failed",id,text="请检查输入和长度。"});return;
             }
             var cts=new CancellationTokenSource();job=cts;
             try{
-                var info=await engine.Generate(entry,m.previous,(kind,text)=>Send(new{kind,text,id}),cts.Token);
+                var info=await engine.Generate(entry,m.previous,images,(kind,text)=>Send(new{kind,text,id}),cts.Token);
                 cts.Token.ThrowIfCancellationRequested();
                 entry.result=info.result;
                 if(!blockHistory)try{history.Add(entry);}catch{blockHistory=true;}
-                string tip=info.model+(info.channel=="stream"?" · 流式生成":" · 兼容模式");
+                string tip=info.model+" · "+entry.effort+(info.channel=="stream"?" · 流式生成":" · 兼容模式");
                 if(info.usage!=null)tip+=" · 输入 "+info.usage.input_tokens.ToString("N0")+"，输出 "+info.usage.output_tokens.ToString("N0")+" tokens";
                 if(testing)TestResult(info);
+                Send(new{kind="account",ok=true,label="Codex 已连接",tip="本轮已成功生成。点击重新检测。"});
                 Send(new{kind="done",id,entry,info=tip,warning=blockHistory?"生成完成，历史保存失败。请先复制或导出正文。":""});
             }catch(OperationCanceledException){Send(new{kind="failed",id,text=""});}
             catch(Exception e){
                 if(testing)TestError(e.ToString());
-                else Send(new{kind="failed",id,text=e is FriendlyError?e.Message:"生成未完成。原文仍在，请检查本机 Codex 后重试。"});
+                else{
+                    if(e.Message.Contains("无法连接工作区"))Send(new{kind="account",ok=false,label="已登录 · 待重连",tip="点击重新检测工作区连接。"});
+                    Send(new{kind="failed",id,text=e is FriendlyError?e.Message:"生成未完成。原文仍在，请检查本机 Codex 后重试。"});
+                }
             }finally{job=null;cts.Dispose();}
+        }
+        static bool ValidImage(string url){
+            if(String.IsNullOrEmpty(url))return false;
+            bool png=url.StartsWith("data:image/png;base64,",StringComparison.Ordinal);
+            if(!png && !url.StartsWith("data:image/jpeg;base64,",StringComparison.Ordinal))return false;
+            try{
+                var raw=Convert.FromBase64String(url.Substring(url.IndexOf(',')+1));
+                return raw.Length>16 && (png?raw[0]==137 && raw[1]==80 && raw[2]==78 && raw[3]==71:raw[0]==255 && raw[1]==216);
+            }catch(FormatException){return false;}
         }
         void Export(BridgeMessage m) {
             var ext=m.format=="md"?"md":"txt";
@@ -200,11 +239,12 @@ namespace PromptStudio {
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             bool test=SetupTest(args);
             bool own;
-            using(var mutex=new Mutex(true,"Local\\Lixu.PromptStudio.V2"+(test?".Tests":""),out own)){
+            using(var mutex=new Mutex(true,"Local\\Lixu.PromptStudio.V21"+(test?".Tests":""),out own)){
                 if(!own){
                     var me=Process.GetCurrentProcess();
                     foreach(var p in Process.GetProcessesByName(me.ProcessName)){
                         if(p.Id==me.Id||p.SessionId!=me.SessionId||p.MainWindowTitle!="理序 · 提示词优化器")continue;
+                        try{if(FileVersionInfo.GetVersionInfo(p.MainModule.FileName).FileMinorPart!=1)continue;}catch{continue;}
                         if(IsIconic(p.MainWindowHandle))ShowWindowAsync(p.MainWindowHandle,9);
                         SetForegroundWindow(p.MainWindowHandle);break;
                     }

@@ -4,7 +4,19 @@
 
 [体验网页样例](https://yangwei251003.github.io/lixu-prompt-studio/)　·　[查看实测报告](https://yangwei251003.github.io/lixu-prompt-studio/performance.html)　·　[逐轮数据](validation/metrics.csv)　·　[更新记录](CHANGELOG.md)
 
-![摄影社团招新网页的实测优化稿](images/result-0-1.png)
+![2.1 图文优化实测](images/vision-result.png)
+
+## 选择模型和推理强度
+
+桌面版从本机 Codex 读取模型和对应的推理档位。初次采用 Codex 返回的默认模型，之后优先使用上次手选的模型。点连接状态可刷新列表。「已登录 · 待重连」表示本机已用 ChatGPT 登录，尚未确认工作区连接。此时可先编辑，待网络恢复后重新检测。快速整理、专业优化、深度规划依次预选 Low、Medium、XHigh。切换模式后可独立调整强度。模型缺少指定档位时会提示并显示可用选项。
+
+## 使用参考图
+
+点「图片」选取文件、拖放或按 Ctrl + V 粘贴截图。可只发图，或写明要保留和修改的部分。一次最多 4 张 PNG、JPEG 或 WebP。点缩略图查看大图，点 × 移除。文件单张上限 20 MB，本地重新编码后长边最多 2560 像素，合计编码上限 900 万字符。小字密集时建议截取重点区域。
+
+开始优化时会把当前附图交给 Codex，继续优化会再次提交仍在输入区的图。历史保存文字、模型、强度和图片数量，不保存原图。图中的文字可能出现在优化稿和导出文件里。恢复历史后，如需读图请重新添加。兼容模式只支持文字，无法传图时会明确提示。在线预览只回放样例，不连接个人账号。
+
+[图文输入](images/vision-input.png)　·　[早期版本的网页优化稿](images/result-0-1.png)
 
 ## 选择运行方式
 
@@ -14,7 +26,7 @@
 
 ## 从源码运行
 
-需要 Windows x64、.NET Framework 4.8、PowerShell 7、[WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) 和已用 ChatGPT 登录的 [Codex](https://developers.openai.com/codex/)。测试版本为 Codex CLI 0.177.3，流式通道使用 gpt-6.3-astra。其他客户端版本、账号模型权限可能不同。应用依次查找本机的 Codex 桌面安装与可用的 codex.exe，具体路径规则见 [Codex.cs](Codex.cs)。
+需要 Windows x64、.NET Framework 4.8、PowerShell 7、[WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) 和已用 ChatGPT 登录的 [Codex](https://developers.openai.com/codex/)。2.1 实测使用 Codex CLI 0.180.0-alpha.5.1，通过 model/list 取得可用模型。其他客户端版本、账号模型权限可能不同。应用依次查找本机的 Codex 桌面安装与可用的 codex.exe，具体路径规则见 [Codex.cs](Codex.cs)。
 
 ```powershell
 pwsh -NoProfile -File ./build.ps1
@@ -23,7 +35,7 @@ pwsh -NoProfile -File ./build.ps1
 
 构建使用 Windows 64 位 .NET Framework C# 编译器。优先复用本机 WebView2 SDK 1.0.4314.35，缺失时下载固定版本 NuGet 包并校验 SHA-256。源码仓库不含可执行文件、浏览器运行时或第三方二进制依赖。构建时复制 SDK 所需的许可证及声明到输出目录。
 
-如要安装快捷方式，运行 `pwsh -NoProfile -File ./install.ps1`。安装脚本将文件复制到当前用户的 LocalAppData 目录，核查文件散列、登录与隐藏窗口启动结果，再更新「提示词优化器」。若识别到原版快捷方式，会把它备份为 `%LOCALAPPDATA%\Programs\PromptStudio\Lixu-1.lnk`。首次正常启动 2.x 会尝试复制 1.x 的加密历史一次，之后两版各自保存。
+如要安装快捷方式，运行 `pwsh -NoProfile -File ./install.ps1`。安装脚本将文件复制到当前用户的 LocalAppData 目录，核查文件散列、登录与隐藏窗口启动结果，再更新「提示词优化器」。若识别到原版快捷方式，会把它备份为 `%LOCALAPPDATA%\Programs\PromptStudio\Lixu-1.lnk`。原 2.0 快捷方式备份为同目录下的 `Lixu-2.0.lnk`。首次正常启动 2.1 会尝试复制上一版加密历史一次，之后各版独立保存。
 
 ## 日常使用
 
@@ -42,10 +54,12 @@ pwsh -NoProfile -File ./build.ps1
 - [Stream.cs](Stream.cs) 用标准输入输出连接本机 [Codex App Server](https://developers.openai.com/codex/app-server/)。窗口启动时预热连接，不启动生成。每轮使用独立临时只读会话，按模式设置推理强度。正文先流式解码，约每 48 毫秒合并刷新，结束时校验最终结构。仅在生成请求发出前的连接准备异常时考虑回到 [Codex 非交互模式](https://developers.openai.com/codex/noninteractive/)。已提交的任务不会在应用层自动再发一次。
 - [Host.cs](Host.cs) 只加载内嵌界面资源，校验消息来源，不在本机监听 HTTP 端口。[web](web) 通过原生消息交换文本和操作结果。静态演示不具备桌面消息通道。
 - [editor.txt](editor.txt) 描述口述整理、专业表达、更正优先、假设与澄清原则。[response.schema.json](response.schema.json) 定义正文和辅助字段。输入、补充和需要返修的上一稿合计超过 6 万 UTF-16 代码单元会提示缩短，不静默截断。
-- 生成时会将本轮材料交给 Codex 服务处理。优化器通过 CLI 检测会话类型并使用当前登录，不读取账号令牌文件。最近 20 次成功结果由 Windows 当前用户的 DPAPI 加密存入 `%LOCALAPPDATA%\PromptStudio\recent-v2.bin`，可在历史面板清空。不要提交密码、密钥或无权分享的资料。
+- 生成时会将本轮材料交给 Codex 服务处理。优化器通过 CLI 检测会话类型并使用当前登录，不读取账号令牌文件。最近 20 次成功结果由 Windows 当前用户的 DPAPI 加密存入 `%LOCALAPPDATA%\PromptStudio\recent-v21.bin`，可在历史面板清空。不要提交密码、密钥或无权分享的资料。
 - 静态站点只发布 `web/`。源码包含项目自编样例、基准测试结果和真实软件截图，不含用户会话、个人历史或开发机配置。
 
-## 实测与复核
+## 1.x 与 2.0 的历史实测
+
+以下为 2.0 的对照数据，不代表 2.1 在 XHigh 或图片输入时的速度。
 
 | 6 次提交的中位数 | 1.x | 2.0 |
 | --- | ---: | ---: |

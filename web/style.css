@@ -210,3 +210,45 @@ body.focused main{grid-template-columns:1fr;max-width:1050px}
  .waiting{gap:5px;min-height:195px}.waiting img{max-height:110px}.examples{margin-top:7px}
  .left:has(details[open]){overflow:auto}
 }
+
+.setup{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:10px;margin-bottom:15px}
+.setup label{display:grid;gap:5px;font-size:12px;font-weight:500;color:var(--sub);min-width:0}
+.setup select{font:500 14px "Segoe UI","Microsoft YaHei UI",sans-serif;color:var(--fg);border:1px solid var(--edge);border-radius:9px;background:var(--paper);width:100%;min-width:0;height:38px;padding:0 8px;cursor:pointer}
+.setup select:hover{border-color:var(--muted)}
+.setup select:focus-visible{outline-offset:1px}
+.setup select:disabled{cursor:default;color:var(--muted)}
+#modeDesc{margin-bottom:11px}
+#attach{font-size:13px;color:var(--green);gap:5px;padding:5px 7px}
+.paper.over{border:2px dashed var(--green);background:var(--wash)}
+#photos{display:flex;gap:10px;padding:5px 15px;flex-shrink:0}
+.photo{position:relative;display:flex;min-width:0}
+.thumb{padding:0;border:1px solid var(--edge);overflow:hidden}
+.thumb img{width:72px;height:48px;object-fit:contain;background:var(--faint)}
+.thumb span{position:absolute;left:3px;bottom:3px;color:#fff;background:#143f35dc;font-size:11px;border-radius:5px;padding:0 4px}
+.remove{position:absolute;top:-5px;right:-6px;border-radius:50%;height:20px;width:20px;background:var(--card);border:1px solid var(--edge);padding:0;font-size:16px}
+.zoom{width:100%;max-height:67vh;object-fit:contain}
+.left{overflow:auto}
+#reason-map{margin:4px 0 14px!important;padding:0!important}
+#reason-map>summary{font-size:13px;color:var(--sub);font-weight:500;justify-content:flex-start}
+#reason-map>summary:before{content:"＋";margin-right:6px}
+#reason-map[open]>summary:before{content:"−"}
+#reason-map details summary{font-size:14px;white-space:normal;display:block}
+#reason-map details{font-size:13px}
+.paper{min-height:112px}
+.paper:has(.photo){min-height:172px}
+.left>*:not(.paper){flex-shrink:0}
+@media(min-width:931px){
+ details{margin:12px 0}
+ #extra{height:clamp(60px,9vh,107px)}
+ #modes{margin-top:7px}
+ .setup{margin-bottom:12px}
+}
+@media(min-width:931px) and (max-height:740px){
+ .setup label{gap:2px}.setup select{height:32px}.setup{margin-bottom:9px}
+ #modeDesc{margin:5px 0 7px}details{margin:7px 0}
+}
+@media(max-width:620px){
+ .setup select{font-size:13px;padding:0 4px}
+ .inputBase kbd{display:none}.inputBase{padding-right:8px}
+ .paper:has(.photo){height:241px}
+}

@@ -52,7 +52,8 @@ namespace PromptStudio
     public class Entry
     {
         public string idea = "", extra = "", when = "", edited = "";
-        public int mode = 1;
+        public int mode = 1, imageCount;
+        public string model="", effort="";
         public Draft result;
         [ScriptIgnore]
         public string Body { get { return String.IsNullOrWhiteSpace(edited) ? (result == null ? "" : result.prompt) : edited; } }
@@ -78,8 +79,9 @@ namespace PromptStudio
         };
         public static string Request(Entry input, string previous)
         {
-            if (input.mode<0 || input.mode>2 || String.IsNullOrWhiteSpace(input.idea)) throw new ArgumentException("请输入想法。");
+            if (input.mode<0 || input.mode>2 || (String.IsNullOrWhiteSpace(input.idea) && input.imageCount==0)) throw new ArgumentException("请输入想法。");
             var material = new Dictionary<string,string> {{"原始想法",input.idea.Trim()}};
+            if(input.imageCount>0)material["随附参考图"]=input.imageCount+" 张，按添加顺序编号。请结合可见内容优化。";
             if(!String.IsNullOrWhiteSpace(previous)) material["上一稿，保留手动编辑和未要求改动的部分，明确更正优先"] = previous;
             if(!String.IsNullOrWhiteSpace(input.extra)) material["补充与更正"] = input.extra.Trim();
             return "只做文字编辑，将下方材料写成可执行的提示词，按指定结构输出。本次模式为" + Modes[input.mode] + "。" + Directions[input.mode] +
