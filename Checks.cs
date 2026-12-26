@@ -13,13 +13,14 @@ namespace PromptStudio {
 #if BENCH
     string began;
     string copied;
-    static bool visionCheck, switchCheck,discussionCheck;
+    static bool visionCheck, switchCheck,discussionCheck,planningCheck;
     string code;
     int first;
 #endif
     bool failed;
     static bool SetupTest(string[] args){
 #if BENCH
+        if(args.Length==1 && args[0]=="--planning-check"){planningCheck=true;jobs=new string[0];return true;}
         if(args.Length==1 && args[0]=="--discussion-check"){discussionCheck=true;jobs=new string[0];return true;}
         if(args.Length==1 && (args[0]=="--vision-check" || args[0]=="--switch-check")){
             visionCheck=args[0]=="--vision-check";switchCheck=!visionCheck;jobs=new string[0];return true;
@@ -48,11 +49,13 @@ namespace PromptStudio {
             Console.WriteLine("Native web ready ms "+warmMs+" workspace="+engine.WorkspaceReady);
             Directory.CreateDirectory("bench/runs");
             Console.WriteLine("Models "+offered.Length+" vision "+offered.Count(c=>c.vision));
+            if(planningCheck){index=0;await CheckPlanning();return;}
             if(discussionCheck){index=0;await CheckDiscussion();return;}
             if(visionCheck||switchCheck){await CheckSelection();return;}
             if(jobs.Length==0){
                 await SaveFrame("home-final");
                 await CheckControls();
+                await CheckPlanningControls();
                 var samples=Data.Json.Deserialize<Entry[]>(Data.Resource("samples.js").Substring("window.samples=".Length).TrimEnd('\n',';','\r'));
                 // A migrated draft can contain old suggestions and a question already answered verbatim.
                 var demo=samples[0].result;
@@ -124,6 +127,7 @@ namespace PromptStudio {
         began=DateTimeOffset.Now.ToString("o");
         Console.WriteLine("new "+id+" "+began);
         Send(new{kind="test",entry});
+        if(entry.mode==2)ConfirmBenchmark();
 #endif
     }
 #if BENCH
@@ -138,6 +142,106 @@ namespace PromptStudio {
             if(await Ui("return !q('#notice').hidden")=="true")throw new Exception(await Ui("return q('#problem').innerText"));
         }
         throw new Exception("Timeout "+condition);
+    }
+    bool simulateInterview;
+    int simulatedRequests;
+    BridgeMessage lastRequest;
+    void SimulateInterview(BridgeMessage m){
+        simulatedRequests++;
+        lastRequest=m;
+        if(m.operation=="finalize"){
+            Send(new{kind="failed",id=m.id,text=""});return;
+        }
+        if(m.operation!="interview")throw new Exception("Expected interview");
+        var sample=Data.Json.Deserialize<Entry[]>(Data.Resource("samples.js").Substring("window.samples=".Length).TrimEnd('\n',';','\r'))[1];
+        var brief=new Draft{prompt="",title="",understanding="做一份设备利用率汇报。",
+            points=new[]{"只依据原表，不联网。"},reply="优先确认老师最关注的变化。",questions=sample.result.questions};
+        Send(new{kind="interview",id=m.id,entry=new Entry{idea=m.idea,extra=m.extra,mode=2,model=m.model,effort=m.effort,result=brief.Validate()}});
+    }
+    async Task CheckPlanningControls(){
+        simulateInterview=true;
+        try{
+            var request=new Entry{idea="给学院老师汇报设备使用率。",mode=2,effort="xhigh"};
+            Send(new{kind="test",entry=request});
+            await WaitFor("!q('#composer').hidden&&!q('#reviewPlan').hidden&&q('#progress').hidden");
+            if(simulatedRequests!=1||lastRequest.effort!="xhigh"||Data.ResponseSchema(new Entry{operation="interview"}).Contains("\"prompt\""))throw new Exception("Interview scope");
+            await Ui("q('#chat').value='用原始表格。';q('#chat').dispatchEvent(new Event('input'));q('#discuss').click()");
+            await WaitFor("q('.asked') && q('#progress').hidden");
+            if(simulatedRequests!=2||!lastRequest.conversation.Contains("原始表格")||await Ui("return q('#chat').value")!="\"\"")throw new Exception("Interview follow-up");
+            var check=await Ui(@"q('.route').click();q('#reviewPlan').click();const brief=q('#briefText');
+                if(!brief||!q('.reviewChoice')||!q('#copy').disabled||q('#editing').value)return false;
+                brief.value+='\n验收项 T-14';brief.dispatchEvent(new Event('input'));q('.reviewBar .outline').click();return true");
+            await Task.Delay(150);
+            if(check!="true"||simulatedRequests!=2)throw new Exception("Cancel confirmation "+check);
+            check=await Ui(@"q('#reviewPlan').click();if(!q('#briefText').value.includes('T-14'))return false;
+                 q('#confirmPlan').click();return true");
+            if(check!="true")throw new Exception("Edit not preserved");
+            await WaitFor("q('#progress').hidden&&!q('#composer').hidden");
+            if(simulatedRequests!=3||!lastRequest.confirmed||lastRequest.planId!=lastRequest.id-1||lastRequest.operation!="finalize"||
+               lastRequest.decisions.Length!=2||!lastRequest.decisions[0].Contains("T-14")||!String.IsNullOrEmpty(lastRequest.conversation)||history.Items.Count!=0)
+                throw new Exception("Confirm gate "+Data.Json.Serialize(lastRequest));
+            check=await Ui(@"if(!q('.pendingRow')||q('#editing').value)return false;
+                q('#idea').value+='新版本';q('#idea').dispatchEvent(new Event('input'));q('#reviewPlan').click();
+                return q('#reviewPlan').disabled&&!q('#modal').open");
+            if(check!="true"||simulatedRequests!=3)throw new Exception("Stale review");
+            await Ui("q('#fresh').click();q('#dialogBody .primary').click()");
+            await Task.Delay(150);
+            if(await Ui("return q('#idea').value===''&&q('#planSteps').hidden")!="true")throw new Exception("Plan reset");
+            Console.WriteLine("PASS interview schema, follow-up, edit, explicit confirmation, failure recovery and input change");
+        }finally{simulateInterview=false;}
+    }
+    async void ConfirmBenchmark(){
+        try{
+            await WaitFor("!q('#reviewPlan').hidden && !q('#composer').hidden && q('#progress').hidden");
+            await Ui("q('#reviewPlan').click();q('#confirmPlan').click()");
+        }catch(Exception ex){TestError(ex.ToString());}
+    }
+    async Task CheckPlanning(){
+        var effort=await Ui(@"q('[data-mode=""2""]').click();
+            q('#idea').value='想给学校摄影社做个有质感的招新网页，让新生扫码了解社团、看作品。其他细节我还没想好。';
+            q('#idea').dispatchEvent(new Event('input'));q('#run').click();return q('#effort').value");
+        if(effort!="\"xhigh\"" || await Ui("return q('#progress').hidden")=="true")throw new Exception("Interview did not start "+effort);
+        await WaitFor("q('#progress').hidden&&!q('#composer').hidden&&!q('#reviewPlan').hidden");
+        if(interview==null||history.Items.Count>0||info.result.prompt!=""||info.result.questions.Length==0||
+           await Ui("return q('#editing').value===''&&q('#copy').disabled&&q('#export').disabled&&q('.tabs').hidden")!="true")throw new Exception("Premature draft");
+        Console.WriteLine("PASS first interview "+info.model+" "+effort+" "+info.times["parsed"]+"ms "+info.result.understanding+" "+info.result.questions[0].ask);
+        await Task.Delay(200);await SaveFrame("planning-first");
+        await Ui(@"q('#chat').value='只做手机端的作品展示，不报名，也不收集个人资料。共 12 张照片，迎新现场网络很慢。怎样才能兼顾速度和观感？';
+            q('#chat').dispatchEvent(new Event('input'));q('#discuss').click()");
+        await WaitFor("q('#progress').hidden&&q('.answer')&&q('.asked')");
+        Console.WriteLine("Follow-up "+info.times["parsed"]+"ms "+info.result.reply+" "+String.Join(" / ",info.result.points));
+        if(info.result.prompt!=""||history.Items.Count!=0)throw new Exception("Draft during follow-up");
+        await Task.Delay(180);await SaveFrame("planning-discussion");
+        var review=await Ui(@"if(q('.route'))q('.route').click();
+            q('#reviewPlan').click();q('#briefText').value+='\n验收编号 DX-24，需交付可运行网页和测试记录。';q('#briefText').dispatchEvent(new Event('input'));
+            return q('#briefText').value");
+        if(!review.Contains("DX-24"))throw new Exception("Review missing");
+        Console.WriteLine("Review "+review);
+        await Task.Delay(180);await SaveFrame("planning-review");
+        await Ui("q('.reviewBar .outline').click()");
+        await Task.Delay(250);
+        if(history.Items.Count!=0||job!=null||await Ui("return !q('#editing').value&&!q('#modal').open")!="true")throw new Exception("Cancel review");
+        if(await Ui("q('#reviewPlan').click();return q('#modal').open && q('#briefText').value.includes('DX-24')")!="true")throw new Exception("Edited review lost");
+        await Ui("q('#confirmPlan').click()");
+        await WaitFor("q('#progress').hidden&&q('#editing').value");
+        var original=info.result.prompt;
+        if(history.Items.Count!=1||!original.Contains("DX-24")||!original.Contains("12")||history.Items[0].effort!="xhigh")throw new Exception("Draft details "+original);
+        Console.WriteLine("PASS confirmed XHigh draft "+info.times["parsed"]+"ms "+original);
+        await Task.Delay(160);await SaveFrame("planning-final");
+        await Ui(@"q('[data-page=options]').click();q('#chat').value='如果活动临时更换地点，如何让已经拿到海报的同学及时得知？先讨论，不改稿。';
+            q('#chat').dispatchEvent(new Event('input'));q('#discuss').click()");
+        await WaitFor("q('#progress').hidden&&q('#more>.asked')&&q('#more>.answer')");
+        if(history.Items.Count!=1||original.Replace("\r\n","\n")!=Data.Json.Deserialize<string>(await Ui("return q('#editing').value")))throw new Exception("Discussion replaced draft");
+        Console.WriteLine("PASS discussion after draft "+info.times["parsed"]+"ms "+info.result.reply);
+        await Ui(@"q('.talkLinks button').click();q('#customText').value='加入验收用例 QA-25，活动地点更新后，原二维码需显示最新地址。';q('#setAnswer').click();q('#preview').click()");
+        await WaitFor("q('#adopt')");
+        if(history.Items.Count!=1||!info.result.prompt.Contains("QA-25")||!info.result.prompt.Contains("DX-24"))throw new Exception("Proposal invalid");
+        await Task.Delay(200);await SaveFrame("planning-revision");
+        await Ui("q('#adopt').click()");
+        await WaitFor("!q('#modal').open&&q('#editing').value.includes('QA-25')");
+        if(history.Items.Count!=2||history.Items[1].result.prompt!=original)throw new Exception("Revision history");
+        Console.WriteLine("PASS revision after planning "+info.times["parsed"]+"ms, original preserved");
+        Close();
     }
     async Task CheckDiscussion(){
         Console.WriteLine("Start discussion "+await Ui(@"q('#idea').value='为共用的 Windows 电脑设计一个清理工具，交付能运行的本地应用。需要快速、标准、深度三档，数据不上网，每个清理项由我确认，可恢复，每次生成操作报告。';
@@ -308,6 +412,7 @@ namespace PromptStudio {
         await SaveFrame(visionCheck?"vision-input":"switch-input");
         Console.WriteLine("Request "+mode+" image-only code "+(visionCheck?code:"none"));
         await core.ExecuteScriptAsync("document.querySelector('#run').click()");
+        if(visionCheck)ConfirmBenchmark();
     }
     async Task SaveFrame(string name) {
         using(var f=File.Create("bench/runs/"+name+".png"))

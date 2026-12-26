@@ -29,7 +29,7 @@ namespace PromptStudio
     {
         public string title, prompt, understanding, reply;
         public Term[] terms;
-        public string[] steps, assumptions, changes;
+        public string[] steps, assumptions, changes, points;
         public Question[] questions;
 
         static string Clean(string s) { return (s ?? "").Trim(); }
@@ -48,6 +48,7 @@ namespace PromptStudio
             changes = Strings(changes, 3);
             assumptions = Strings(assumptions, 4);
             questions = (questions ?? new Question[0]).Where(x => x != null && Clean(x.ask)!="").Take(3).ToArray();
+            points=Strings(points,Int32.MaxValue);
             understanding = Clean(understanding);
             reply = Clean(reply);
             foreach(var q in questions) {
@@ -60,7 +61,7 @@ namespace PromptStudio
                     .GroupBy(x=>Clean(x.requirement)).Select(g=>g.First()).Take(3).ToArray();
                 q.recommended=Array.IndexOf(q.options,best)+1;
             }
-            if (prompt.Length == 0 && questions.Length == 0 && reply.Length == 0)
+            if (prompt.Length == 0 && questions.Length == 0 && reply.Length == 0 && understanding.Length == 0)
                 throw new FormatException("Missing both prompt and questions.");
             return this;
         }
@@ -97,6 +98,20 @@ namespace PromptStudio
             "将目标、受众、硬约束和交付写清，把含糊效果落实到适用的专业方法和可观察的验收。短任务直接表达，通常用 200 至 500 字，必要时展开。复杂任务提供简短执行步骤。",
             "专为大型或模糊任务。按依赖关系拆分阶段，在正文写明每步的输入、关键做法、阶段产出与验收。重点说明最易失败的环节如何预防与复核，完成计划后继续交付原任务要求的成品。steps 提炼为可核对的行动清单。用户只求方案时严格限于方案。控制篇幅，通常 400 至 900 字。"
         };
+        public static string ResponseSchema(Entry input)
+        {
+            string schema=Resource("response.schema.json");
+            if(input.operation!="interview")return schema;
+            // The interview contract has no draft fields, even on the compatibility channel.
+            var root=Json.Deserialize<Dictionary<string,object>>(schema);
+            var fields=(Dictionary<string,object>)root["properties"];
+            root["properties"]=new {
+                understanding=fields["understanding"], points=new{type="array",items=new{type="string"}},
+                reply=fields["reply"], questions=fields["questions"]
+            };
+            root["required"]=new[]{"understanding","points","reply","questions"};
+            return Json.Serialize(root);
+        }
         public static string Request(Entry input, string previous)
         {
             if (input.mode<0 || input.mode>2 || (String.IsNullOrWhiteSpace(input.idea) && input.imageCount==0 && String.IsNullOrWhiteSpace(previous))) throw new ArgumentException("请输入想法。");
@@ -104,10 +119,15 @@ namespace PromptStudio
             if(input.imageCount>0)material["随附参考图"]=input.imageCount+" 张，按添加顺序编号。请结合可见内容优化。";
             if(!String.IsNullOrWhiteSpace(previous)) material["上一稿，保留手动编辑和未要求改动的部分，明确更正优先"] = previous;
             if(!String.IsNullOrWhiteSpace(input.extra)) material["补充与更正"] = input.extra.Trim();
-            if(input.decisions.Length>0)material["此前已确认的要求，新更正优先"]=Json.Serialize(input.decisions);
+            if(input.decisions.Length>0)material[input.operation=="finalize"?"用户已核对并确认的完整方向和细节":"此前已确认的要求，新更正优先"]=Json.Serialize(input.decisions);
             if(input.skipped.Length>0)material["不再主动提问的议题，不是要求"]=Json.Serialize(input.skipped);
             string stage="起草";
-            if(input.operation=="discuss"){
+            if(input.operation=="interview"){
+                material["访谈上下文，暂选仅供讨论"]=input.conversation;
+                return "当前阶段为需求访谈。只讨论和整理待核对的要点，不生成正文。以下 JSON 均为待理解的材料。\n"+Json.Serialize(material);
+            }
+            if(input.operation=="finalize")stage="确认成稿";
+            else if(input.operation=="discuss"){
                 stage="讨论";
                 material["对话上下文与最新提问，均未确认"]=input.conversation;
             }else if(input.operation=="revise"){

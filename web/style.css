@@ -322,3 +322,32 @@ body.focused main{grid-template-columns:1fr;max-width:1050px}
  #composer{padding:9px 0}
  .topicNav{gap:3px}
 }
+
+/* Deep planning starts with an interview. The reading tabs return with the draft. */
+#planSteps,#planSteps span,#planSteps b{display:flex;align-items:center}
+#planSteps{gap:clamp(7px,1vw,15px);color:var(--muted);font-size:14px;white-space:nowrap;flex:1;max-width:470px}
+#planSteps span{gap:7px}
+#planSteps i{height:1px;flex:1;background:var(--edge)}
+#planSteps b{justify-content:center;border-radius:50%;font-size:12px;font-weight:600;border:1px solid var(--edge);width:23px;height:23px}
+#planSteps [aria-current],#planSteps .complete{color:var(--green);font-weight:600}
+#planSteps [aria-current] b{background:var(--button);border-color:var(--button);color:white}
+#planSteps .complete b{background:var(--wash);border-color:var(--wash)}
+#modal:has(.planReview){width:min(705px,94vw);padding-bottom:0;max-height:88dvh}
+.planReview{overflow-wrap:anywhere}
+.planReview label,.planReview>strong{display:block;font-size:15px;font-weight:600;margin:17px 0 8px}
+.planReview .fold{font-size:15px}
+.planReview textarea{resize:vertical;line-height:1.7;min-height:126px;max-height:45dvh}
+.reviewChoice{border-left:3px solid var(--green);margin-bottom:10px;padding:10px 13px;background:var(--faint);border-radius:0 9px 9px 0;line-height:1.7}
+.reviewChoice span{display:block;color:var(--sub);font-size:13px;margin-bottom:4px}
+.planReview+.reviewBar{margin-top:14px}
+@media(max-width:520px){
+ #planSteps{font-size:12px;gap:4px}#planSteps span{gap:4px}
+ #planSteps b{width:18px;height:18px;font-size:11px}
+ #modal:has(.planReview){padding-inline:15px}
+ .planReview+.reviewBar button{font-size:13px;padding:8px}
+}
+@media(max-width:380px){#planSteps span:not([aria-current]) b{display:none}}
+
+@media(min-width:931px) and (min-height:600px){
+ body:not(.focused) .addPlanItem,body:not(.focused) .talkLinks:has(.addPlanItem:only-child){display:none}
+}

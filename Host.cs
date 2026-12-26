@@ -14,11 +14,12 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("理序 · 提示词优化器")]
 [assembly: AssemblyProduct("理序 Prompt Studio")]
-[assembly: AssemblyVersion("2.3.0.0")]
+[assembly: AssemblyVersion("2.4.0.0")]
 namespace PromptStudio {
     public sealed class BridgeMessage {
         public string kind="",idea="",extra="",previous="",title="",text="",format="",name="";
-        public int id,mode,ms;
+        public int id,mode,ms,planId;
+        public bool confirmed;
         public string model="",effort="";
         public string[] images, decisions, skipped, pending;
         public string operation="", conversation="";
@@ -37,6 +38,12 @@ namespace PromptStudio {
         CancellationTokenSource job;
         Entry proposed;
         int proposedId;
+        BridgeMessage interview;
+        bool SamePlan(BridgeMessage m){
+            return interview!=null && m.planId==interview.id && m.planId>0 &&
+                m.idea==interview.idea && m.extra==interview.extra && m.previous==interview.previous &&
+                (m.images??new string[0]).SequenceEqual(interview.images??new string[0]);
+        }
         CoreWebView2 core;
         long warmMs;
         public Studio(bool test) {
@@ -56,13 +63,13 @@ namespace PromptStudio {
             }
             Directory.CreateDirectory(Codex.Home);
             testFile=Path.Combine(Codex.Home,"test-"+Guid.NewGuid().ToString("N")+".bin");
-            string path=test?testFile:Path.Combine(Codex.Home,"recent-v23.bin");
+            string path=test?testFile:Path.Combine(Codex.Home,"recent-v24.bin");
             history=new Journal(path);
             try {
                 if(!test){
-                    string marker=Path.Combine(Codex.Home,"v23-initialized");
+                    string marker=Path.Combine(Codex.Home,"v24-initialized");
                     string old=null;
-                    foreach(string version in new[]{"v22","v21","v2"}){
+                    foreach(string version in new[]{"v23","v22","v21","v2"}){
                         old=Path.Combine(Codex.Home,"recent-"+version+".bin");
                         if(File.Exists(old)||File.Exists(Path.Combine(Codex.Home,version+"-initialized")))break;
                         old=null;
@@ -70,7 +77,7 @@ namespace PromptStudio {
                     if(old==null)old=Path.Combine(Codex.Home,"recent.bin");
                     if(!File.Exists(marker)){
                         if(!File.Exists(path)&&File.Exists(old))File.Copy(old,path,false);
-                        File.WriteAllText(marker,"v23");
+                        File.WriteAllText(marker,"v24");
                     }
                 }
                 history.Load();
@@ -95,7 +102,7 @@ namespace PromptStudio {
         void Toast(string text){Send(new{kind="toast",text});}
         async Task Boot(){
             try{
-                var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Codex.Home,testing?"test-browser23":"browser21"));
+                var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Codex.Home,testing?"test-browser24":"browser21"));
                 await web.EnsureCoreWebView2Async(env);core=web.CoreWebView2;
                 core.Settings.AreDevToolsEnabled=false;
                 core.Settings.AreHostObjectsAllowed=false;
@@ -144,7 +151,12 @@ namespace PromptStudio {
                         break;
                     case "check":if(job==null)Check();break;
                     case "dirty":dirty=m.dirty;break;
-                    case "generate":if(job==null)Generate(m);break;
+                    case "generate":
+#if BENCH
+                        if(simulateInterview){SimulateInterview(m);break;}
+#endif
+                        if(job==null)Generate(m);break;
+                    case "endPlan":if(interview!=null&&interview.id==m.planId)interview=null;break;
                     case "discard":if(m.id==proposedId)proposed=null;break;
                     case "accept":
                         if(m.id!=proposedId || proposed==null || job!=null){Toast("预览已失效，请重新预览。");break;}
@@ -214,18 +226,33 @@ namespace PromptStudio {
             entry.decisions=m.decisions??new string[0];
             entry.skipped=m.skipped??new string[0];
             entry.pending=m.pending??new string[0];
-            entry.conversation=discuss?(m.conversation??""):"";
+            bool planning=entry.operation=="interview",finalizing=entry.operation=="finalize";
+            if((planning && (m.mode!=2 || (m.planId!=0&&!SamePlan(m)))) ||
+               (finalizing && (m.mode!=2 || !SamePlan(m) || !m.confirmed || !entry.decisions.Any(s=>!String.IsNullOrWhiteSpace(s)))) ||
+               (m.mode==2 && !planning && !finalizing && (String.IsNullOrWhiteSpace(m.previous)||(!discuss&&!revise)))){
+                Send(new{kind="failed",id,text="请先完成需求讨论，并核对当前材料后再生成。"});return;
+            }
+            entry.conversation=(discuss||planning)?(m.conversation??""):"";
             long length=entry.idea.Length+entry.extra.Length+(m.previous??"").Length+entry.conversation.Length+
                 entry.decisions.Concat(entry.skipped).Concat(entry.pending).Sum(x=>(long)(x??"").Length);
-            if(m.mode<0||m.mode>2||(!discuss&&!revise&&entry.operation!="")||(revise && entry.pending.Length==0)||
+            if(m.mode<0||m.mode>2||(!discuss&&!revise&&!planning&&!finalizing&&entry.operation!="")||(revise && entry.pending.Length==0)||
                 (images.Length==0 && String.IsNullOrWhiteSpace(entry.idea) && String.IsNullOrWhiteSpace(m.previous))||length>60000){
                 Send(new{kind="failed",id,text="请检查输入和长度。"});return;
             }
             var cts=new CancellationTokenSource();job=cts;
             try{
-                var info=await engine.Generate(entry,m.previous,images,(kind,text)=>{if(!discuss&&!revise)Send(new{kind,text,id});},cts.Token);
+                var info=await engine.Generate(entry,m.previous,images,(kind,text)=>{if(!discuss&&!revise&&!planning)Send(new{kind,text,id});},cts.Token);
                 cts.Token.ThrowIfCancellationRequested();
                 entry.result=info.result;
+                if(planning || (finalizing && entry.result.prompt.Length==0)){
+                    if(planning && (entry.result.prompt.Length>0||entry.result.understanding.Length==0))
+                        throw new FriendlyError("没有收到有效的需求要点，请继续讨论。");
+                    if(finalizing && entry.result.questions.Length==0)throw new FriendlyError("未能成稿，请核对需求后重试。");
+                    interview=m;
+                    if(testing)TestResult(info);
+                    Send(new{kind="interview",id,entry});
+                    return;
+                }
                 if(discuss || revise){
                     if(revise && entry.result.prompt.Length>0){
                         entry.decisions=entry.decisions.Concat(entry.pending).Distinct().ToArray();
@@ -236,6 +263,7 @@ namespace PromptStudio {
                     return;
                 }
                 if(entry.result.prompt.Length==0 && entry.result.questions.Length==0)throw new FormatException();
+                interview=null;
                 if(!blockHistory)try{history.Add(entry);}catch{blockHistory=true;}
                 string tip=info.model+" · "+entry.effort+(info.channel=="stream"?" · 流式生成":" · 兼容模式");
                 if(info.usage!=null)tip+=" · 输入 "+info.usage.input_tokens.ToString("N0")+"，输出 "+info.usage.output_tokens.ToString("N0")+" tokens";
@@ -274,12 +302,12 @@ namespace PromptStudio {
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             bool test=SetupTest(args);
             bool own;
-            using(var mutex=new Mutex(true,"Local\\Lixu.PromptStudio.V23"+(test?".Tests":""),out own)){
+            using(var mutex=new Mutex(true,"Local\\Lixu.PromptStudio.V24"+(test?".Tests":""),out own)){
                 if(!own){
                     var me=Process.GetCurrentProcess();
                     foreach(var p in Process.GetProcessesByName(me.ProcessName)){
                         if(p.Id==me.Id||p.SessionId!=me.SessionId||p.MainWindowTitle!="理序 · 提示词优化器")continue;
-                        try{if(FileVersionInfo.GetVersionInfo(p.MainModule.FileName).FileMinorPart!=3)continue;}catch{continue;}
+                        try{if(FileVersionInfo.GetVersionInfo(p.MainModule.FileName).FileMinorPart!=4)continue;}catch{continue;}
                         if(IsIconic(p.MainWindowHandle))ShowWindowAsync(p.MainWindowHandle,9);
                         SetForegroundWindow(p.MainWindowHandle);break;
                     }

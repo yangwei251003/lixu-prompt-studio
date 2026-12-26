@@ -164,7 +164,7 @@ namespace PromptStudio
             string rules=Path.Combine(dir,"editor.txt"), schema=Path.Combine(dir,"response.json");
             try {
                 File.WriteAllText(rules,Data.Resource("editor.txt"),Utf8);
-                File.WriteAllText(schema,Data.Resource("response.schema.json"),Utf8);
+                File.WriteAllText(schema,Data.ResponseSchema(material),Utf8);
                 if(!System.Text.RegularExpressions.Regex.IsMatch(material.model,@"^[a-zA-Z0-9][a-zA-Z0-9._-]*$")||
                    !System.Text.RegularExpressions.Regex.IsMatch(material.effort,@"^[a-zA-Z0-9_-]+$"))throw new FriendlyError("模型设置无效。");
                 string flags=Flags.Replace("exec --","exec -m "+material.model+" --").Replace("effort=medium","effort="+material.effort);

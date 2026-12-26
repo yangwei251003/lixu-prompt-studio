@@ -63,6 +63,9 @@
  </section>
  <section class="right panel" id="result" aria-label="优化结果">
   <div class="resultTop">
+   <div id="planSteps" aria-label="深度规划进度" hidden>
+    <span><b>1</b>需求讨论</span><i></i><span><b>2</b>核对细节</span><i></i><span><b>3</b>生成提示词</span>
+   </div>
    <div class="tabs" role="tablist" aria-label="查看结果">
     <button role="tab" aria-selected="true" id="draftTab" data-page="draft">优化稿</button>
     <button role="tab" aria-selected="false" data-page="terms">优化解读</button>
@@ -95,6 +98,7 @@
    <div class="composeRow">
     <textarea id="chat" rows="2" maxlength="4000" aria-label="继续讨论"></textarea>
     <button id="discuss" class="outline" title="结合原稿和之前的对话讨论，使用一次 Codex 请求">检查遗漏</button>
+    <button id="reviewPlan" class="primary" hidden aria-haspopup="dialog">核对需求</button>
     <button id="preview" class="primary" disabled title="仅整合已选择的决定，原稿将在确认后更新">预览修订</button>
    </div>
    <div class="hint" id="chatHint">讨论不会改稿。发送、检查遗漏或生成预览均使用 Codex 额度。</div>

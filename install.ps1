@@ -1,6 +1,7 @@
 $ErrorActionPreference='Stop'
 $base=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\PromptStudio'
-$dir=Join-Path $base 'Lixu23'
+$dir=Join-Path $base 'Lixu24'
+$v23=Join-Path $base 'Lixu23\Lixu.exe'
 $v22=Join-Path $base 'Lixu22\Lixu.exe'
 $v21=Join-Path $base 'Lixu21\Lixu.exe'
 $v2=Join-Path $base 'Lixu2\Lixu.exe'
@@ -9,7 +10,7 @@ $app=Join-Path $dir 'Lixu.exe'
 $lnk=Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) '提示词优化器.lnk'
 $ws=New-Object -ComObject WScript.Shell
 $exists=Test-Path -LiteralPath $lnk
-if($exists -and $ws.CreateShortcut($lnk).TargetPath -notin @($old,$v2,$v21,$v22,$app)){throw 'Unrelated shortcut exists.'}
+if($exists -and $ws.CreateShortcut($lnk).TargetPath -notin @($old,$v2,$v21,$v22,$v23,$app)){throw 'Unrelated shortcut exists.'}
 if((Test-Path -LiteralPath $app) -and (Get-Item -LiteralPath $app).VersionInfo.ProductName -ne '理序 Prompt Studio'){throw 'Unrelated target.'}
 if(-not (Test-Path -LiteralPath $dir)){New-Item -ItemType Directory -Path $dir -Force | Out-Null}
 foreach($p in @($base,$dir)){
@@ -34,12 +35,14 @@ $prev=Join-Path $base 'Lixu-2.1.lnk'
 if($exists -and $ws.CreateShortcut($lnk).TargetPath -eq $v21 -and !(Test-Path -LiteralPath $prev)){Copy-Item -LiteralPath $lnk -Destination $prev}
 $v22Backup=Join-Path $base 'Lixu-2.2.lnk'
 if($exists -and $ws.CreateShortcut($lnk).TargetPath -eq $v22 -and !(Test-Path -LiteralPath $v22Backup)){Copy-Item -LiteralPath $lnk -Destination $v22Backup}
+$v23Backup=Join-Path $base 'Lixu-2.3.lnk'
+if($exists -and $ws.CreateShortcut($lnk).TargetPath -eq $v23 -and !(Test-Path -LiteralPath $v23Backup)){Copy-Item -LiteralPath $lnk -Destination $v23Backup}
 $shortcut=$ws.CreateShortcut($lnk)
 $shortcut.TargetPath=$app
 $shortcut.WorkingDirectory=$dir
 $shortcut.Arguments=''
 $shortcut.IconLocation=$app+',0'
-$shortcut.Description='理序 2.3 · 把口述需求变成可执行的提示词'
+$shortcut.Description='理序 2.4 · 把口述需求变成可执行的提示词'
 $shortcut.WindowStyle=1
 $shortcut.Save()
 $check=$ws.CreateShortcut($lnk)

@@ -132,7 +132,7 @@ namespace PromptStudio {
                 child=Process.Start(si);
                 child.ErrorDataReceived+=(s,e)=>{};child.BeginErrorReadLine();
             }
-            Call("initialize",new{clientInfo=new{name="lixu_studio",title="Lixu",version="2.3.0"},capabilities=new{experimentalApi=true}});
+            Call("initialize",new{clientInfo=new{name="lixu_studio",title="Lixu",version="2.4.0"},capabilities=new{experimentalApi=true}});
             Write(new{method="initialized",@params=new{}});
             var config=Call("config/read",new{includeLayers=false});
             foreach(var kv in Map(At(config,"config","mcp_servers")))
@@ -260,7 +260,7 @@ namespace PromptStudio {
                                 info.result=classic.Optimize(entry,previous,life.Token);info.usage=classic.LastUsage;
                                 mark("parsed");return info;
                             }
-                            var schema=Data.Json.DeserializeObject(Data.Resource("response.schema.json"));
+                            var schema=Data.Json.DeserializeObject(Data.ResponseSchema(entry));
                             string tid=thread, active=null, message=null;
                             bool complete=false;
                             var reader=new PromptReader();
