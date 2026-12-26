@@ -26,12 +26,16 @@
    <div class="actions mini">
     <button id="samples" aria-haspopup="dialog"><i data-icon="book"></i>试用示例<i data-icon="down"></i></button>
     <span class="line"></span>
-    <button id="paste" aria-label="粘贴剪贴板文本"><i data-icon="clipboard"></i>粘贴</button>
+    <button id="paste" aria-label="粘贴文字或图片"><i data-icon="clipboard"></i>粘贴</button>
    </div>
   </div>
   <div class="paper">
-   <textarea id="idea" placeholder="描述一下你想做什么……&#10;&#10;零散的想法、口述记录或现成的提示词都可以。" spellcheck="false" aria-label="原始想法"></textarea>
+   <textarea id="idea" placeholder="描述一下你想做什么……&#10;&#10;可直接口述、粘贴截图或拖入参考图片。" spellcheck="false" aria-label="原始想法"></textarea>
+   <div id="photos" hidden aria-label="参考图片"></div>
    <div class="inputBase">
+    <input id="files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+    <button id="attach" title="选择图片，也可拖入或按 Ctrl + V 粘贴截图"><i data-icon="photo"></i>图片</button>
+    <span class="line"></span>
     <button id="dictation" title="聚焦输入框，按 Win + H 使用 Windows 语音输入"><i data-icon="mic"></i>语音输入 <kbd>Win + H</kbd></button>
     <span class="grow"></span>
     <span id="count">0 字</span>
@@ -50,6 +54,10 @@
     <button data-mode="2" aria-pressed="false"><i data-icon="layers"></i>深度规划</button>
    </div>
    <p class="hint" id="modeDesc"></p>
+  </div>
+  <div class="setup">
+   <label>模型<select id="model" disabled><option>正在连接</option></select></label>
+   <label>推理强度<select id="effort" disabled><option>Medium</option></select></label>
   </div>
   <button class="primary" id="run"><i data-icon="shine"></i><span id="cta">开始优化</span><kbd id="shortcut">Ctrl ↵</kbd></button>
  </section>
