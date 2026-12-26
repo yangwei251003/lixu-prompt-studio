@@ -77,6 +77,7 @@ namespace PromptStudio {
                 await core.ExecuteScriptAsync("document.querySelector('#copy').click()");
                 await Task.Delay(140);
                 if(copied!=samples[0].result.prompt.Replace("\r\n","\n").Trim())throw new Exception("Copy payload mismatch");
+                await CheckReading(samples[1]);
                 var testReader=new PromptReader();
                 const string sentence="测试\"文字\"，转义符\\，\n下一行 😄";
                 foreach(char ch in Data.Json.Serialize(new{prompt=sentence,terms=new[]{"不应混入正文"}}))
@@ -104,6 +105,58 @@ namespace PromptStudio {
 #endif
     }
 #if BENCH
+    async Task CheckReading(Entry sample){
+        await core.ExecuteScriptAsync("document.querySelector('#focus').click()");
+        Send(new{kind="history",items=new[]{sample},open=true});
+        await Task.Delay(140);
+        await core.ExecuteScriptAsync("document.querySelector('.recent').click()");
+        await Task.Delay(200);
+        await SaveFrame("reader-light");
+        await core.ExecuteScriptAsync("document.querySelector('#settings').click();document.querySelectorAll('.pref button')[1].click();document.querySelector('#close').click()");
+        await Task.Delay(180);
+        await SaveFrame("reader-night");
+        var check=await core.ExecuteScriptAsync(@"(()=>{
+          const q=s=>document.querySelector(s),v=q('#view'),a=q('#article'),text=q('#editing').value;
+          const first=text.split('\n')[0];
+          if(a.querySelector('details')||a.innerText.split(first).length!==2)return 'duplicate';
+          if(v.scrollHeight<=v.clientHeight||v.scrollWidth>v.clientWidth)return 'scroll';
+          v.scrollTop=156;const y=v.scrollTop;
+          q('[data-page=terms]').click();q('.comparison summary').click();
+          const part=q('.excerpt'),before=part.textContent;
+          q('.compareNav button:last-child').click();
+          if(before===part.textContent||q('.comparison').scrollHeight>q('.comparison').clientHeight+1)return 'compare';
+          q('[data-page=draft]').click();
+          if(Math.abs(v.scrollTop-y)>2||a.innerText.split(first).length!==2)return 'position '+v.scrollTop;
+          q('#edit').click();
+          if(v.scrollHeight>v.clientHeight+1||q('#editing').clientHeight<90)return 'editor';
+          q('#edit').click();q('#copy').click();return 'ok';
+        })()");
+        await Task.Delay(180);
+        if(check!="\"ok\""||copied!=sample.result.prompt.Replace("\r\n","\n").Trim())throw new Exception("Reader test "+check);
+        Console.WriteLine("PASS single draft, scroll restore, paragraph comparison, editor and exact copy");
+        await core.ExecuteScriptAsync("document.querySelector('[data-page=terms]').click();document.querySelector('.comparison summary').click()");
+        await Task.Delay(150);
+        await SaveFrame("reader-compare");
+        var prevSize=ClientSize;
+        ClientSize=new System.Drawing.Size((int)(prevSize.Width*390/1280.0),prevSize.Height);
+        await Task.Delay(300);
+        var small=await core.ExecuteScriptAsync(@"(()=>{
+           const q=s=>document.querySelector(s),v=q('#view');
+           if(v.scrollWidth>v.clientWidth+1)return 'compare';
+           q('[data-page=draft]').click();q('#result').scrollIntoView();
+           if(v.scrollWidth>v.clientWidth+1||document.documentElement.scrollWidth>innerWidth+1)return 'draft';
+           q('#edit').click();
+           if(q('#editing').clientHeight<120||v.scrollHeight>v.clientHeight+1)return 'edit';
+           q('#edit').click();v.scrollTop=0;
+           return innerWidth;
+        })()");
+        Console.WriteLine("Narrow viewport "+small);
+        if(!small.All(Char.IsDigit)||int.Parse(small)>420)throw new Exception("Narrow layout failed "+small);
+        await Task.Delay(200);await SaveFrame("reader-small");
+        ClientSize=prevSize;
+        await Task.Delay(100);
+        await core.ExecuteScriptAsync("document.querySelector('#settings').click();document.querySelectorAll('.pref button')[0].click();document.querySelector('#close').click()");
+    }
     async Task CheckControls(){
         string test=await core.ExecuteScriptAsync(@"(()=>{
           const q=s=>document.querySelector(s), e=q('#effort'), opts=Array.from(q('#model').options);

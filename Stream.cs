@@ -132,7 +132,7 @@ namespace PromptStudio {
                 child=Process.Start(si);
                 child.ErrorDataReceived+=(s,e)=>{};child.BeginErrorReadLine();
             }
-            Call("initialize",new{clientInfo=new{name="lixu_studio",title="Lixu",version="2.1.0"},capabilities=new{experimentalApi=true}});
+            Call("initialize",new{clientInfo=new{name="lixu_studio",title="Lixu",version="2.2.0"},capabilities=new{experimentalApi=true}});
             Write(new{method="initialized",@params=new{}});
             var config=Call("config/read",new{includeLayers=false});
             foreach(var kv in Map(At(config,"config","mcp_servers")))

@@ -14,7 +14,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("理序 · 提示词优化器")]
 [assembly: AssemblyProduct("理序 Prompt Studio")]
-[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
 namespace PromptStudio {
     public sealed class BridgeMessage {
         public string kind="",idea="",extra="",previous="",title="",text="",format="",name="";
@@ -53,16 +53,19 @@ namespace PromptStudio {
             }
             Directory.CreateDirectory(Codex.Home);
             testFile=Path.Combine(Codex.Home,"test-"+Guid.NewGuid().ToString("N")+".bin");
-            string path=test?testFile:Path.Combine(Codex.Home,"recent-v21.bin");
+            string path=test?testFile:Path.Combine(Codex.Home,"recent-v22.bin");
             history=new Journal(path);
             try {
                 if(!test){
-                    string marker=Path.Combine(Codex.Home,"v21-initialized");
-                    string old=Path.Combine(Codex.Home,"recent-v2.bin");
-                    if(!File.Exists(old)&&!File.Exists(Path.Combine(Codex.Home,"v2-initialized")))old=Path.Combine(Codex.Home,"recent.bin");
+                    string marker=Path.Combine(Codex.Home,"v22-initialized");
+                    string old=Path.Combine(Codex.Home,"recent-v21.bin");
+                    if(!File.Exists(old)&&!File.Exists(Path.Combine(Codex.Home,"v21-initialized"))){
+                        old=Path.Combine(Codex.Home,"recent-v2.bin");
+                        if(!File.Exists(old)&&!File.Exists(Path.Combine(Codex.Home,"v2-initialized")))old=Path.Combine(Codex.Home,"recent.bin");
+                    }
                     if(!File.Exists(marker)){
                         if(!File.Exists(path)&&File.Exists(old))File.Copy(old,path,false);
-                        File.WriteAllText(marker,"v21");
+                        File.WriteAllText(marker,"v22");
                     }
                 }
                 history.Load();
@@ -87,7 +90,7 @@ namespace PromptStudio {
         void Toast(string text){Send(new{kind="toast",text});}
         async Task Boot(){
             try{
-                var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Codex.Home,testing?"test-browser21":"browser21"));
+                var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Codex.Home,testing?"test-browser22":"browser21"));
                 await web.EnsureCoreWebView2Async(env);core=web.CoreWebView2;
                 core.Settings.AreDevToolsEnabled=false;
                 core.Settings.AreHostObjectsAllowed=false;
@@ -239,12 +242,12 @@ namespace PromptStudio {
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             bool test=SetupTest(args);
             bool own;
-            using(var mutex=new Mutex(true,"Local\\Lixu.PromptStudio.V21"+(test?".Tests":""),out own)){
+            using(var mutex=new Mutex(true,"Local\\Lixu.PromptStudio.V22"+(test?".Tests":""),out own)){
                 if(!own){
                     var me=Process.GetCurrentProcess();
                     foreach(var p in Process.GetProcessesByName(me.ProcessName)){
                         if(p.Id==me.Id||p.SessionId!=me.SessionId||p.MainWindowTitle!="理序 · 提示词优化器")continue;
-                        try{if(FileVersionInfo.GetVersionInfo(p.MainModule.FileName).FileMinorPart!=1)continue;}catch{continue;}
+                        try{if(FileVersionInfo.GetVersionInfo(p.MainModule.FileName).FileMinorPart!=2)continue;}catch{continue;}
                         if(IsIconic(p.MainWindowHandle))ShowWindowAsync(p.MainWindowHandle,9);
                         SetForegroundWindow(p.MainWindowHandle);break;
                     }

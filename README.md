@@ -4,7 +4,13 @@
 
 [体验网页样例](https://yangwei251003.github.io/lixu-prompt-studio/)　·　[查看实测报告](https://yangwei251003.github.io/lixu-prompt-studio/performance.html)　·　[逐轮数据](validation/metrics.csv)　·　[更新记录](CHANGELOG.md)
 
-![2.1 图文优化实测](images/vision-result.png)
+![长文阅读界面](images/reader-night.png)
+
+## 2.2 阅读与对照
+
+「优化稿」只显示一份正文，标题、章节和列表分别排版。切换到「优化解读」后可展开「逐段对照」，查看本次输入并按段浏览生成时的文字。共同关键词只用于定位改动说明。手动编辑后，复制和纯文本导出使用编辑稿，对照保留初次生成的内容。返回优化稿会恢复阅读位置。
+
+[浅色模式](images/reader-light.png) · [深色逐段对照](images/reader-compare.png) · [窄屏](images/reader-small.png) · [2.1 读图示例](images/vision-result.png)
 
 ## 选择模型和推理强度
 
@@ -35,7 +41,7 @@ pwsh -NoProfile -File ./build.ps1
 
 构建使用 Windows 64 位 .NET Framework C# 编译器。优先复用本机 WebView2 SDK 1.0.4314.35，缺失时下载固定版本 NuGet 包并校验 SHA-256。源码仓库不含可执行文件、浏览器运行时或第三方二进制依赖。构建时复制 SDK 所需的许可证及声明到输出目录。
 
-如要安装快捷方式，运行 `pwsh -NoProfile -File ./install.ps1`。安装脚本将文件复制到当前用户的 LocalAppData 目录，核查文件散列、登录与隐藏窗口启动结果，再更新「提示词优化器」。若识别到原版快捷方式，会把它备份为 `%LOCALAPPDATA%\Programs\PromptStudio\Lixu-1.lnk`。原 2.0 快捷方式备份为同目录下的 `Lixu-2.0.lnk`。首次正常启动 2.1 会尝试复制上一版加密历史一次，之后各版独立保存。
+如要安装快捷方式，运行 `pwsh -NoProfile -File ./install.ps1`。安装脚本将文件复制到当前用户的 LocalAppData 目录，核查文件散列、登录与隐藏窗口启动结果，再更新「提示词优化器」。若识别到原版快捷方式，会把它备份为 `%LOCALAPPDATA%\Programs\PromptStudio\Lixu-1.lnk`。原 2.0 快捷方式备份为同目录下的 `Lixu-2.0.lnk`。2.1 快捷方式备份为同目录的 `Lixu-2.1.lnk`。首次正常启动 2.2 会尝试复制上一版加密历史一次，之后各版独立保存。
 
 ## 日常使用
 
@@ -54,7 +60,7 @@ pwsh -NoProfile -File ./build.ps1
 - [Stream.cs](Stream.cs) 用标准输入输出连接本机 [Codex App Server](https://developers.openai.com/codex/app-server/)。窗口启动时预热连接，不启动生成。每轮使用独立临时只读会话，按模式设置推理强度。正文先流式解码，约每 48 毫秒合并刷新，结束时校验最终结构。仅在生成请求发出前的连接准备异常时考虑回到 [Codex 非交互模式](https://developers.openai.com/codex/noninteractive/)。已提交的任务不会在应用层自动再发一次。
 - [Host.cs](Host.cs) 只加载内嵌界面资源，校验消息来源，不在本机监听 HTTP 端口。[web](web) 通过原生消息交换文本和操作结果。静态演示不具备桌面消息通道。
 - [editor.txt](editor.txt) 描述口述整理、专业表达、更正优先、假设与澄清原则。[response.schema.json](response.schema.json) 定义正文和辅助字段。输入、补充和需要返修的上一稿合计超过 6 万 UTF-16 代码单元会提示缩短，不静默截断。
-- 生成时会将本轮材料交给 Codex 服务处理。优化器通过 CLI 检测会话类型并使用当前登录，不读取账号令牌文件。最近 20 次成功结果由 Windows 当前用户的 DPAPI 加密存入 `%LOCALAPPDATA%\PromptStudio\recent-v21.bin`，可在历史面板清空。不要提交密码、密钥或无权分享的资料。
+- 生成时会将本轮材料交给 Codex 服务处理。优化器通过 CLI 检测会话类型并使用当前登录，不读取账号令牌文件。最近 20 次成功结果由 Windows 当前用户的 DPAPI 加密存入 `%LOCALAPPDATA%\PromptStudio\recent-v22.bin`，可在历史面板清空。不要提交密码、密钥或无权分享的资料。
 - 静态站点只发布 `web/`。源码包含项目自编样例、基准测试结果和真实软件截图，不含用户会话、个人历史或开发机配置。
 
 ## 1.x 与 2.0 的历史实测
