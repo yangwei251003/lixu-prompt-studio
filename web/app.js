@@ -109,14 +109,14 @@ async function attach(files){
   pictures=next;revision++;redraw();
   if(!extra.value.trim()&&innerWidth>930)$('#extraBox').open=false;
   idea.focus();
-  toast('已添加图片，开始优化时才会发送给 Codex。');
+  toast('已添加图片，将随本轮请求发送给 Codex。');
  }catch(e){toast(e instanceof DOMException?'图片无法解码，请重新截图或换一张图片。':e.message);}
  finally{pending=false;refresh();}
 }
 $('#attach').onclick=()=>{if(demo)toast('图片理解请使用桌面版。');else $('#files').click();};
 $('#files').onchange=e=>{const files=[...e.target.files];e.target.value='';attach(files);};
 document.addEventListener('paste',e=>{
- if(dialog.open||e.target===editor)return;
+ if(dialog.open||e.target===editor||e.target===chat||state.busy)return;
  const files=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));
  if(files.length){e.preventDefault();attach(files);}
 });
@@ -131,7 +131,7 @@ function updateControls(){
  $('#run').disabled=pending||(!state.busy&&!c);
  if(pending)$('#cta').textContent='正在处理图片';
  if(!state.busy&&pictures.length)$('#privacy').textContent='图片随本轮提交，历史只保存文字和图片数量';
- else if(native)$('#privacy').textContent='仅在优化时向 Codex 提交内容，历史记录在本机加密保存';
+ else if(native)$('#privacy').textContent='优化、讨论与修订时向 Codex 提交内容，历史记录在本机加密保存';
  if(!state.busy&&pictures.length&&c&&!c.vision)$('#modeDesc').textContent='该模型不支持图片，请换用可读图的模型。';
  else if(!state.busy&&pictures.length&&!state.entry)$('#meta').textContent='已添加 '+pictures.length+' 张参考图';
  if(!state.busy&&state.entry?.model&&!state.lastTime)$('#meta').title=state.entry.model+' · '+effortName(state.entry.effort)+' · '+state.entry.imageCount+' 张图';
@@ -146,7 +146,7 @@ function ask(text,go,label='继续'){
 }
 function inputs(){return {idea:idea.value,extra:extra.value,mode:state.mode,model:model.value,effort:effort.value,images:[...pictures]};}
 function changed(){const a=state.entry;return !a||idea.value!==a.idea||extra.value!==a.extra||state.mode!==a.mode||revision!==lastRevision||!!(a.model&&(a.model!==model.value||a.effort!==effort.value));}
-function dirty(){return state.entry?changed()||(editor.value!==state.entry.result.prompt&&editor.value!==state.exported):!!(idea.value.trim()||extra.value.trim()||pictures.length);}
+function dirty(){return talk.picks.size>0||!!chat.value.trim()||(state.entry?changed()||(editor.value!==state.entry.result.prompt&&editor.value!==state.exported):!!(idea.value.trim()||extra.value.trim()||pictures.length));}
 function replace(go){ if(state.busy||pending)return; if(dirty())ask('当前有尚未保存的输入或修改。要替换这些内容吗？',go,'替换');else{close();go();} }
 function replayIndex(input){
  const prior=state.entry;
@@ -170,9 +170,10 @@ function refresh(){
  $('#modeDesc').textContent=notes[state.mode];
  $$('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.mode===state.mode));
  const prior=state.entry,same=prior&&prior.idea===idea.value;
- const label=!same?'开始优化':!changed()&&prior.result.prompt===editor.value?'再优化一次':'继续优化';
+ const label=same&&(chat.value.trim()||talk.picks.size)&&prior.extra===extra.value&&revision===lastRevision?
+   (state.page==='options'&&talk.picks.size?'预览所选修订':state.page==='options'?'继续填写问题':'返回方向讨论'):!same?'开始优化':!changed()&&prior.result.prompt===editor.value?'再优化一次':'继续优化';
  const canReplay=demo&&replayIndex(inputs())>=0;
- $('#cta').textContent=state.busy?(demo?'停止回放':'停止优化'):demo?
+ $('#cta').textContent=state.busy?(task?'停止本轮':demo?'停止回放':'停止优化'):demo?
    !idea.value.trim()?'先输入想法':canReplay?'回放样例':'复制本地任务':label;
  if(demo&&!state.busy&&idea.value.trim()&&!canReplay){
    $('#modeDesc').textContent='复制后到桌面版使用。在线仅回放样例。';
@@ -190,7 +191,7 @@ function setInputs(e){idea.value=e.idea||'';extra.value=e.extra||'';state.mode=e
  if(catalog.some(c=>c.model===e.model))model.value=e.model;
  applyEffort(e.effort||defaults[state.mode]);
  if(e.extra)$('#extraBox').open=true;}
-function reset(e={}){draftPosition=0;state.entry=null;state.lastTime=null;state.exported=null;state.raw='';state.editing=false;editor.value='';setInputs(e);show('#notice',false);show('#badge',false);$('#meta').title='';$('#extra').placeholder='受众、交付形式、参考风格，或不希望出现的内容';setPage('draft');refresh();idea.focus();idea.setSelectionRange(idea.value.length,idea.value.length);}
+function reset(e={}){startTalk();draftPosition=0;state.entry=null;state.lastTime=null;state.exported=null;state.raw='';state.editing=false;editor.value='';setInputs(e);show('#notice',false);show('#badge',false);$('#meta').title='';$('#extra').placeholder='受众、交付形式、参考风格，或不希望出现的内容';setPage('draft');refresh();idea.focus();idea.setSelectionRange(idea.value.length,idea.value.length);}
 let draftPosition=0;
 function heading(line){
  const s=line.trim();
@@ -248,7 +249,7 @@ function comparison(n,d){
  move(0);n.append(group);
 }
 function setPage(which){
- if(state.busy&&which!=='draft')return;
+ if(task||(state.busy&&which!=='draft'))return;
  if(state.page==='draft'&&which==='draft'&&!state.busy&&state.entry)draftPosition=view.scrollTop;
  if(state.page==='draft'&&which!=='draft'&&state.entry)draftPosition=view.scrollTop;
  state.page=which;
@@ -256,14 +257,16 @@ function setPage(which){
  $$('[data-page]').forEach(b=>{const active=b.dataset.page===which;b.setAttribute('aria-selected',active);b.tabIndex=active?0:-1;});
  const d=state.entry?.result;
  const isDraft=which==='draft';
+ const discussing=which==='options'&&!!d;
+ show('#composer',discussing);show('.resultBase',!discussing);
  const empty=state.busy?!state.raw:!d||(isDraft&&!d.prompt);
  show('#empty',empty);show('#article',!empty&&isDraft);show('#more',!empty&&!isDraft);show('#exampleStrip',!d&&!state.busy&&isDraft);
  if(empty){
-   const words=state.busy?['正在整理想法','正文生成后会逐段显示，可以随时停止。']:d?['还差一个关键选择','打开「方向建议」，选好方向后继续优化。']:{
+   const words=state.busy?['正在整理想法','正文生成后会逐段显示，可以随时停止。']:d?['还差一个关键选择','打开「方向讨论」，回答后预览修订。']:{
      draft:['让想法逐渐清晰','写下你的想法，或从下方挑一个示例。'],
      terms:['读懂专业表达','这里会解释哪些地方做了调整，以及术语的实际作用。'],
      plan:['把任务分成可检查的步骤','选择「深度规划」，生成后在这里查看执行顺序。'],
-     options:['探索不同方向','这里会列出可选建议和影响结果的关键问题。']
+     options:['探索不同方向','生成后可以一起讨论尚未决定的细节。']
    }[which];
    $('#emptyTitle').textContent=words[0];$('#emptyCopy').textContent=words[1];
  }else if(!isDraft)details(d);
@@ -273,6 +276,7 @@ function setPage(which){
    if(!state.busy&&!state.editing)paintText(editor.value);
  }
  view.scrollTop=isDraft&&!empty&&!state.busy?draftPosition:0;
+ if(!state.busy)refresh();
 }
 function details(d){
  const n=$('#more');n.replaceChildren();
@@ -291,42 +295,306 @@ function details(d){
    head('执行计划',d.steps.length?'按执行顺序查看各阶段需要做的事。':'本稿无需拆分。大型任务可以切换到「深度规划」。');
    d.steps.forEach((s,i)=>{const p=el('div',undefined,'step');p.append(el('b',String(i+1).padStart(2,'0')),el('span',s));n.append(p);});
  }else{
-   head('方向建议',d.questions.length?'点击选项填入「补充要求」，也可以直接写下自己的想法。':'以下建议可以调整，写到「补充要求」里即可。');
-   for(const q of d.questions){
-     const a=el('section',undefined,'choice'),group=el('div',undefined,'choices');
-     a.append(el('strong',q.ask),group);n.append(a);
-     const prefix=q.ask.replace(/[?？]$/,'')+' → ';
-     for(const item of q.choices.length?q.choices:['自行填写']){
-       const answer=q.choices.length?item:'';
-       const b=btn(item,()=>{
-         let lines=extra.value?extra.value.split('\n'):[];
-         let i=lines.findIndex(t=>t.startsWith(prefix));if(i<0)i=lines.length;
-         lines[i]=prefix+answer;
-         extra.value=lines.join('\n');$('#extraBox').open=true;
-         group.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
-         refresh();extra.scrollTop=extra.scrollHeight;
-         if(!answer)extra.focus();toast('已加入补充要求，可继续选择或修改。');
-       });b.setAttribute('aria-pressed',extra.value.split('\n').includes(prefix+answer));group.append(b);
-     }
-   }
-   if(d.assumptions.length){
-     n.append(el('h3','可调整的建议','sectionTitle'));
-     for(const item of d.assumptions){
-       const row=el('div',undefined,'advice'),value='采纳建议 → '+item;
-       function sync(){const used=extra.value.split('\n').includes(value);pick.textContent=used?'已采纳':'采纳';pick.setAttribute('aria-pressed',used);}
-       const pick=btn('采纳',()=>{
-         const lines=extra.value?extra.value.split('\n'):[];
-         extra.value=(lines.includes(value)?lines.filter(x=>x!==value):[...lines,value]).join('\n');
-         $('#extraBox').open=true;extra.scrollTop=extra.scrollHeight;sync();refresh();
-         toast(pick.textContent==='已采纳'?'已加入补充要求，继续优化即可应用。':'已从补充要求移除。');
-       });
-       sync();row.append(el('span',item),pick);n.append(row);
-     }
-   }
-   if(!d.questions.length&&!d.assumptions.length)line('当前没有需要补充的条件。');
+   renderDiscussion(n);
  }
 }
 
+// Discussion is local to the visible draft. Only confirmed changes enter a new journal entry.
+let talk=null,task=null;
+const chat=$('#chat'), composer=$('#composer');
+function forgetProposal(){
+ if(talk?.cache){send('discard',{id:talk.cache.id});talk.cache=null;}
+}
+function startTalk(e){
+ forgetProposal();
+ clearTimeout(toastTimer);show('#toast',false);
+ chat.value='';
+ talk={questions:e?.result.questions||[],goal:e?.result.understanding||'',turns:[],
+   picks:new Map(),skipped:new Set(e?.skipped||[]),confirmed:e?.decisions||[],current:'',serial:0,preview:null};
+}
+const compact=s=>(s||'').normalize('NFKC').toLowerCase().replace(/^(?:建议|可以|优先|请|希望|应当|需要|采用|支持)+/,'').replace(/[^\p{L}\p{N}]/gu,'');
+const pairs=s=>new Set(Array.from({length:s.length-1},(_,i)=>s.slice(i,i+2)));
+function covered(s,material,grams){
+ const key=compact(s);
+ if(key.length<5)return false;
+ if(material.includes(key))return true;
+ if(key.length<10)return false;
+ const words=[...pairs(key)];
+ return words.filter(w=>grams.has(w)).length>=words.length*.86;
+}
+function knownText(){return compact([idea.value,extra.value,editor.value,...talk.confirmed].join(' '));}
+function topics(){
+ const text=knownText(),grams=pairs(text),seen=new Set(),out=[],knownDecisions=compact(talk.confirmed.join(' '));
+ for(const q of talk.questions){
+   const key=compact(q.ask);
+   if(!key||seen.has(key)||talk.skipped.has(q.ask))continue;
+   seen.add(key);
+   const options=q.options?.length?q.options:(q.choices||[]).map(label=>({label,requirement:label,impact:''}));
+   // A full option already present usually means the decision was made. Do not silently pick the alternative.
+   if(!talk.picks.has(q.ask)&&((key.length>=5&&knownDecisions.includes(key))||options.some(o=>covered(o.requirement,text,grams))||
+     out.some(old=>compact(old.ask).length>=10&&covered(q.ask,compact(old.ask),pairs(compact(old.ask))))))continue;
+   const unique=options.filter((o,i)=>options.findIndex(v=>compact(v.requirement)===compact(o.requirement))===i);
+   out.push({...q,options:unique,best:options[q.recommended-1]});
+ }
+ return out;
+}
+function badge(list=topics()){
+ const count=list.filter(q=>!talk.picks.has(q.ask)).length;
+ show('#badge',count>0&&!state.busy);$('#badge').textContent=count;
+}
+function chosen(){return [...talk.picks.values()];}
+function drawTalk(top=false){
+ const pos=view.scrollTop;
+ renderDiscussion($('#more'));view.scrollTop=top?0:pos;refresh();
+}
+function choose(q,o){
+ const prior=talk.picks.get(q.ask);
+ if(!o||prior?.requirement===o.requirement)talk.picks.delete(q.ask);
+ else talk.picks.set(q.ask,{ask:q.ask,requirement:o.requirement,label:o.label});
+ drawTalk();
+}
+function writeAnswer(q){
+ const n=modal(q?'写下你的选择':'新增一条决定');
+ const old=q&&talk.picks.get(q.ask);
+ n.append(el('p',q?.ask||'写下你已确定要加入原稿的具体要求。','hint'));
+ const box=el('textarea');box.rows=4;box.maxLength=3000;box.value=old?.requirement||'';
+ box.placeholder='用你自己的话说就好';box.id='customText';box.setAttribute('aria-label','我的决定');
+ const actions=el('div',undefined,'actions end');
+ const save=btn('加入待修订',()=>{
+   const value=box.value.trim();
+   if(!value)return;
+   const text=knownText();
+   if(covered(value,text,pairs(text))||chosen().some(x=>x.ask!==q?.ask&&compact(x.requirement)===compact(value))){
+     tip.textContent='这条要求已经写过了。请补充不同的细节。';box.focus();return;
+   }
+   const key=q?.ask||'补充决定 '+(++talk.serial);
+   talk.picks.set(key,{ask:key,label:'我的选择',requirement:value});
+   close();drawTalk();
+ },'primary');
+ save.id='setAnswer';
+ const tip=el('p','暂存后仍可修改，确认修订前原稿保持不变。','hint');
+ actions.append(btn('取消',close,'outline'),save);n.append(box,tip,actions);box.focus();
+}
+function fold(title){
+ const group=el('details',undefined,'fold'),summary=el('summary',title);
+ group.append(summary);return group;
+}
+function displayTurn(n,t){
+ if(t.user)n.append(el('p',t.user,'asked'));
+ if(t.reply){
+   const parts=t.reply.split(/\n\s*\n/);
+   if(t===talk.turns.at(-1)&&t.reply.length>180&&parts.length>1){
+     n.append(el('p',parts.shift(),'answer'));
+     const detail=fold('展开详细分析');detail.append(el('p',parts.join('\n\n'),'answer'));n.append(detail);
+   }else n.append(el('p',t.reply,'answer'));
+ }
+}
+function renderDiscussion(n){
+ n.replaceChildren();
+ const list=topics(),index=Math.max(0,list.findIndex(q=>q.ask===talk.current)),q=list[index];
+ talk.current=q?.ask||'';badge(list);
+ const last=talk.afterRevision?null:talk.turns.at(-1);
+ const earlier=last?talk.turns.slice(0,-1):talk.turns;
+ if(earlier.length){
+   const past=fold('之前的讨论 · '+earlier.length+' 轮');
+   for(const turn of earlier)displayTurn(past,turn);
+   n.append(past);
+ }
+ if(last){
+   displayTurn(n,last);
+ }else if(talk.goal){
+   const goal=el('div',undefined,'goal');
+   goal.append(el('strong','我理解的目标'),el('span',talk.goal));n.append(goal);
+ }
+ if(q){
+   const nav=el('div',undefined,'topicNav');
+   nav.append(el('strong',talk.picks.has(q.ask)?'已暂选':last?.followups?.includes(q.ask)?'接着讨论':'待讨论'),el('span',(index+1)+' / '+list.length));
+   function move(i){talk.current=list[i].ask;drawTalk(true);}
+   const prev=btn('上一题',()=>move(index-1)),next=btn('下一题',()=>move(index+1));
+   prev.disabled=index===0;next.disabled=index===list.length-1;
+   if(list.length>1)nav.append(prev,next);
+   const skip=btn('跳过',()=>{
+     talk.skipped.add(q.ask);talk.picks.delete(q.ask);talk.current=(list[index+1]||list[index-1])?.ask||'';drawTalk(true);
+   },'skipTopic');
+   nav.append(skip);
+   const section=el('section',undefined,'topic');section.append(nav,el('h2',q.ask));
+   if(q.gap)section.append(el('p',q.gap,'reason'));
+   const active=talk.picks.get(q.ask);
+   for(const o of q.options){
+     const option=btn('',()=>choose(q,o),'route'),name=el('strong',o.label);
+     option.setAttribute('aria-pressed',active?.requirement===o.requirement);
+     if(o===q.best)name.append(el('small','推荐'));
+     option.append(name);
+     if(o.impact)option.append(el('span',o.impact));
+     option.title=o.requirement;section.append(option);
+   }
+
+   const row=el('div',undefined,'actions topicActions');
+   row.append(btn(active?'修改选择':'自己回答',()=>writeAnswer(q),'custom'));
+   if(active)row.append(btn('撤回',()=>choose(q,null)));
+   if(native)row.append(btn('就这题追问',()=>{chat.focus();chat.placeholder='这几个方案对我的项目分别有什么影响？';},'probe'));
+   section.append(row);n.append(section);
+ }else if(!last||!last.reply){
+   n.append(el('h2',talk.skipped.size?'暂无其他议题':'暂时没有待确认的问题'),
+     el('p',native?'可以让理序再检查一遍当前稿，或直接说说你担心的场景。':'桌面版支持结合当前稿继续追问。','hint'));
+ }
+ const actions=el('div',undefined,'talkLinks');
+ actions.append(btn('＋ 补充决定',()=>writeAnswer()));
+ if(talk.skipped.size){
+   actions.append(btn('已跳过 '+talk.skipped.size,()=>{
+     const panel=modal('恢复议题');
+     for(const ask of talk.skipped)recent(panel,ask,'点击恢复',()=>{
+       talk.skipped.delete(ask);
+       if(!talk.questions.some(x=>x.ask===ask))talk.questions.unshift({ask,options:[]});
+       talk.current=ask;close();drawTalk(true);
+     });
+   }));
+ }
+ if(talk.confirmed.length)actions.append(btn('已采用 '+talk.confirmed.length,()=>{
+   const panel=modal('此前采用的决定');
+   talk.confirmed.forEach(t=>panel.append(el('p',t,'note')));
+ }));
+ n.append(actions);
+ if(talk.picks.size){
+   const group=fold('待修订 · '+talk.picks.size+' 项');group.open=true;
+   for(const item of chosen()){
+     const row=el('div',undefined,'pendingRow');
+     row.append(el('span',item.requirement),btn('修改',()=>writeAnswer(item)),btn('移除',()=>choose(item,null)));
+     group.append(row);
+   }
+   n.append(group);
+ }
+ syncComposer();
+}
+function syncComposer(){
+ const count=talk.picks.size;
+ $('#preview').textContent='预览修订'+(count?' · '+count:'');
+ $('#preview').disabled=!count;
+ $('#discuss').textContent=chat.value.trim()?'发送':'检查遗漏';
+ chat.placeholder=talk.current?'对当前问题有疑问？在这里追问…':'告诉我你的顾虑或实际使用场景…';
+}
+function requestTalk(operation){
+ if(state.busy||pending||!state.entry)return;
+ const revise=operation==='revise',base=state.entry;
+ if(!activeModel())return problem('请先检测 Codex 连接。',false);
+ if(base.idea!==idea.value||base.extra!==extra.value||revision!==lastRevision){
+   return problem('左侧材料已变更。请先按左侧要求重新优化，或恢复原材料再讨论本稿。',false);
+ }
+ const input=inputs(),current=topics().find(q=>q.ask===talk.current);
+ if(revise&&!talk.picks.size)return;
+ if(!editor.value.trim()&&!input.idea.trim()&&!pictures.length)return problem('请先重新添加本轮参考图。',false);
+ if(pictures.length&&!activeModel().vision)return problem('请选择支持图片的模型。',false);
+ if(revise&&chosen().some(x=>{const text=compact(editor.value);return covered(x.requirement,text,pairs(text));})){
+   return problem('有选项已写入当前稿，请移除重复的待修订项。',false);
+ }
+ if(demo){
+   if(revise){
+     const result={...base.result,changes:['样例仅展示选择如何写入，桌面版会结合原文修订。'],questions:[],
+       prompt:editor.value+'\n\n补充要求\n'+chosen().map(x=>x.requirement).join('\n')};
+     preview({...base,result,decisions:[...talk.confirmed,...chosen().map(x=>x.requirement)]});
+   }
+   return;
+ }
+ const cacheKey=JSON.stringify([input.mode,input.model,input.effort,revision,editor.value,chosen(),[...talk.skipped]]);
+ if(revise&&talk.cache?.id===state.id&&talk.cache.key===cacheKey){
+   preview(talk.cache.entry);return;
+ }
+ forgetProposal();
+ const user=chat.value.trim()||'请从实际使用和验收角度检查还有哪些重要遗漏，避开已讨论过的题目。';
+ task={operation,user,cacheKey,topic:chat.value.trim()?current?.ask:'',start:performance.now()};
+ const payload={...input,operation,previous:editor.value,decisions:talk.confirmed,skipped:[...talk.skipped]};
+ if(revise)payload.pending=chosen().map(x=>x.ask+' → '+x.requirement);
+ else payload.conversation=JSON.stringify({
+   近期对话:talk.turns.slice(-8),已有议题:talk.questions.map(q=>q.ask),暂选:chosen(),
+   当前追问针对:task.topic?current:undefined,最新提问:user
+ });
+ state.started=task.start;state.id++;state.whole=false;state.raw='';
+ busy(true);$('#more').inert=composer.inert=$('#draftTab').disabled=true;
+ $('#stage').textContent=revise?'正在对照原稿整合所选要求':'正在核对当前稿和你的问题';
+ send('generate',{id:state.id,...payload});
+}
+function talkResult(m){
+ const job=task;task=null;
+ $('#more').inert=composer.inert=$('#draftTab').disabled=false;busy(false);badge();
+ if(m.kind==='failed'){
+   if(m.text)problem(m.text+' 选择已保留，可再次提交。',false);
+   else toast('已停止，原稿和选择均已保留。');
+   return;
+ }
+ const r=m.entry.result;
+ if(m.kind==='proposal'&&r.prompt){
+   if(r.prompt.replace(/\r\n/g,'\n').trim()===editor.value.trim()){
+     send('discard',{id:state.id});problem('本次没有形成改动。请调整选择或继续追问。',false);return;
+   }
+   talk.cache={id:state.id,key:job.cacheKey,entry:m.entry};
+   preview(m.entry);return;
+ }
+ if(m.kind==='discussion')chat.value='';
+ talk.afterRevision=false;
+ talk.turns.push({user:m.kind==='discussion'?job.user:'修订时需要再确认',topic:job.topic,reply:r.reply,followups:r.questions.map(q=>q.ask)});
+ talk.questions=[...r.questions,...talk.questions];
+ talk.current=r.questions[0]?.ask||'';
+ if(r.understanding)talk.goal=r.understanding;
+ drawTalk(true);
+}
+function diffLines(n,oldText,newText){
+ // Longest common subsequence preserves order even when a paragraph occurs twice.
+ const lines=s=>s.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ const a=lines(oldText),b=lines(newText);
+ if(!a.length||!b.length){n.append(el(a.length?'del':'ins',oldText||newText,'answer'));return;}
+ if(a.length*b.length>300000){
+   n.append(el('strong','当前稿'),el('p',oldText,'answer'),el('strong','修订稿'),el('p',newText,'answer'));return;
+ }
+ const cells=Array.from({length:a.length+1},()=>new Uint32Array(b.length+1));
+ for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)
+   cells[i][j]=a[i]===b[j]?cells[i+1][j+1]+1:Math.max(cells[i+1][j],cells[i][j+1]);
+ let i=0,j=0;
+ while(i<a.length||j<b.length){
+   if(i<a.length&&a[i]===b[j]){i++;j++;}
+   else if(i<a.length&&(j===b.length||cells[i+1][j]>=cells[i][j+1]))n.append(el('del','− '+a[i++].replace(/^[-•*]\s+/,'')));
+   else n.append(el('ins','＋ '+b[j++].replace(/^[-•*]\s+/,'')));
+ }
+}
+function preview(entry){
+ talk.preview=entry;
+ const n=modal(demo?'样例修订预览':'修订预览');dialog.scrollTop=0;
+ const info=el('div',undefined,'review');
+ const diff=el('div',undefined,'diff');
+ diffLines(diff,editor.value,entry.result.prompt);
+ const full=el('div',entry.result.prompt,'answer');
+ full.hidden=diff.childElementCount>0;
+ const header=el('div',undefined,'pendingRow');
+ const toggle=btn('查看修订全文',()=>{
+   diff.hidden=!diff.hidden;full.hidden=!diff.hidden;
+   toggle.textContent=full.hidden?'查看修订全文':'只看改动';
+ },'outline');
+ toggle.hidden=!full.hidden;
+ header.append(el('span',demo?'样例演示 · 本地拼接':'尚未写入 · 请核对改动'),toggle);
+ const requirements=fold('所选要求 · '+talk.picks.size+' 项');
+ for(const p of chosen())requirements.append(el('p',p.requirement,'included'));
+ info.append(header,requirements,diff,full);
+ const actions=el('div',undefined,'actions reviewBar');
+ const accept=btn('采用修订',()=>{
+   if(!talk.preview)return;
+   accept.disabled=true;
+   if(native)send('accept',{id:state.id});
+   else{state.history=[entry,...state.history].slice(0,20);acceptRevision({entry});}
+ },'primary');
+ accept.id='adopt';
+ actions.append(btn('保留原稿',close,'outline'),accept);n.append(info,actions);
+}
+function acceptRevision(m){
+ talk.preview=null;talk.cache=null;close();state.lastTime=null;
+ const keepChat=chat.value,turns=talk.turns;
+ load(m.entry,true);chat.value=keepChat;talk.turns=turns;talk.afterRevision=true;refresh();
+ if(m.warning)problem(m.warning,false);else toast('已采用修订，原版本保留在历史记录中。');
+}
+dialog.addEventListener('close',()=>{
+ if(!dialog.open&&talk)talk.preview=null;
+});
+chat.oninput=()=>{syncComposer();refresh();};
+$('#discuss').onclick=()=>requestTalk('discuss');
+$('#preview').onclick=()=>requestTalk('revise');
 
 function editing(on){
  const before=state.editing;
@@ -368,14 +636,14 @@ function updateText(){
  refresh();
 }
 function load(e,live=false){
- state.entry=e; state.exported=null;
+ state.entry=e; state.exported=null;startTalk(e);
  if(live)lastRevision=revision;
  draftPosition=0;
  if(!live){setInputs(e);if(e.imageCount)toast('历史不保存原图。需要继续看图时，请重新添加 '+e.imageCount+' 张图片。');state.lastTime=null;$('#meta').title='';}
  editor.value=e.edited||e.result.prompt; e.result.prompt=e.result.prompt.replace(/\r\n/g,'\n');
  e.idea=e.idea.replace(/\r\n/g,'\n');e.extra=(e.extra||'').replace(/\r\n/g,'\n');
- editing(false);$('#extra').placeholder='写下想改的地方，或在「方向建议」里选择答案。';
- const count=e.result.questions.length;show('#badge',count>0);$('#badge').textContent=count;
+ editing(false);$('#extra').placeholder='可在这里更正原始要求，或去「方向讨论」细化当前稿。';
+ badge();
  const y=live&&state.page==='draft'?view.scrollTop:0;
  setPage(e.result.prompt?'draft':'options');view.scrollTop=y;
  show('#notice',false);refresh();
@@ -383,6 +651,8 @@ function load(e,live=false){
 }
 function receive(m){
  if(m.id!==undefined&&m.id!==state.id)return;
+ if(m.kind==='accepted'&&talk.preview){acceptRevision(m);return;}
+ if(task&&['discussion','proposal','failed'].includes(m.kind)){talkResult(m);return;}
  if(['stage','text','done','failed'].includes(m.kind)&&!state.busy)return;
  switch(m.kind){
   case 'account':
@@ -400,7 +670,7 @@ function receive(m){
    if(m.text.startsWith('正文已到')){if(frame)cancelAnimationFrame(frame);updateText();state.whole=true;body.classList.remove('streaming');refresh();}
    break;
   case 'text':state.next=m.text;if(!frame)frame=requestAnimationFrame(updateText);break;
-  case 'failed':busy(false);state.raw='';editing(false);setPage('draft');show('#badge',!!state.entry?.result.questions.length);if(m.text)problem(m.text);else toast('已停止，原文和上一稿已保留。');refresh();break;
+  case 'failed':busy(false);state.raw='';editing(false);setPage('draft');badge();if(m.text)problem(m.text);else toast('已停止，原文和上一稿已保留。');refresh();break;
   case 'done':
    busy(false);state.lastTime=(performance.now()-state.started)/1000;
    $('#meta').title=m.info||'';load(m.entry,true);if(m.warning)problem(m.warning,false);break;
@@ -412,20 +682,33 @@ function receive(m){
   case 'test':reset(m.entry);$('#run').click();break;
  }
 }
-function submit(){
+function submit(confirmed=false){
  if(state.busy){cancel();return;}
  if(!activeModel()||pending)return;
  if(pictures.length&&!activeModel().vision){problem('该模型无法读图，请换用支持图片的模型。',false);return;}
  if(!idea.value.trim()&&!pictures.length){idea.focus();problem('先写下想法，或选择一个示例。',false);return;}
  const input=inputs(),old=state.entry;
- input.previous=old&&revision===lastRevision&&old.idea===input.idea&&(old.extra!==input.extra||editor.value!==old.result.prompt)?editor.value:'';
+ input.previous='';
+ if(confirmed!==true&&(talk.picks.size||chat.value.trim())){
+   if(old?.idea===input.idea&&old.extra===input.extra&&revision===lastRevision){
+     if(state.page!=='options')setPage('options');
+     else if(talk.picks.size)requestTalk('revise');
+     else chat.focus();
+     return;
+   }
+   ask('重新优化会结束当前讨论并清空待修订项，继续吗？',()=>submit(true),'重新优化');return;
+ }
+ if(old&&revision===lastRevision&&old.idea===input.idea){
+   input.decisions=talk.confirmed;input.skipped=[...talk.skipped];
+   input.previous=(talk.confirmed.length||old.extra!==input.extra||editor.value!==old.result.prompt)?editor.value:'';
+ }
  if(input.idea.length+input.extra.length+input.previous.length>60000){problem('本轮材料超过 6 万字符，请缩短输入后再试。内容未被截断。',false);return;}
  if(old?.imageCount && !pictures.length && old.idea===input.idea && lastRevision===revision){
    problem('历史仅保存文字。请重新添加参考图，或修改原始想法后再以纯文字提交。',false);return;
  }
  const example=demo?replayIndex(input):-1;
  if(demo&&example<0){void carryTask(input);return;}
- state.started=performance.now();state.id++;state.first=false;state.whole=false;state.raw=state.next='';state.editing=false;
+ forgetProposal();state.started=performance.now();state.id++;state.first=false;state.whole=false;state.raw=state.next='';state.editing=false;
  body.replaceChildren();busy(true);setPage('draft');
  if(innerWidth<=930||innerHeight<600)$('#result').scrollIntoView({block:'start'});
  if(native)send('generate',{id:state.id,...input});else replay(example,state.id);
@@ -468,7 +751,7 @@ function save(format){
  const d=state.entry.result;
  if(format==='md'){
    result='# '+d.title+'\n\n'+result;
-   for(const [label,rows] of [['优化说明',d.changes||[]],['术语解读',d.terms.map(t=>t.term+'　'+t.meaning+' '+(t.use||''))],['执行计划',d.steps],['可选建议',d.assumptions],['待确认',d.questions.map(q=>q.ask+' '+q.choices.join(' / '))]])
+   for(const [label,rows] of [['优化说明',d.changes||[]],['术语解读',d.terms.map(t=>t.term+'　'+t.meaning+' '+(t.use||''))],['执行计划',d.steps],['此前采用的决定',talk.confirmed],['待讨论（未写入正文）',topics().map(q=>q.ask+' '+q.options.map(o=>o.label).join(' / '))]])
       if(rows.length)result+='\n\n## '+label+'\n\n'+rows.map((s,i)=>label==='执行计划'?(i+1)+'. '+s:'- '+s).join('\n');
  }
  if(native)send('export',{text:result,format,title:d.title});
@@ -506,11 +789,12 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){if(state.busy)cancel();else if(state.editing)editing(false);else if(document.body.classList.contains('focused'))focus();return;}
  if(e.target.matches('[data-page]')&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();const tabs=$$('[data-page]'),i=(tabs.indexOf(e.target)+(e.key==='ArrowLeft'?3:1))%4;tabs[i].focus();tabs[i].click();return;}
  if(!e.ctrlKey||e.repeat)return;
+ if(e.target===chat&&e.key==='Enter'){e.preventDefault();if(!state.busy&&chat.value.trim())$('#discuss').click();return;}
  const target=e.shiftKey&&e.key.toLowerCase()==='c'?'copy':({Enter:'run',s:'export',h:'history',n:'fresh'})[e.key];
  if(target){e.preventDefault();if(!(target==='run'&&state.busy))$('#'+target).click();}
 });
 try{Object.assign(state.prefs,JSON.parse(localStorage.getItem('lixu-prefs')||'{}'));}catch{}
 applyPrefs();reset();if(innerHeight<610&&innerWidth>930)$('#extraBox').open=false;
 if(native){native.addEventListener('message',e=>receive(e.data));send('ready');}
-else{configure([{model:'demo',label:'样例回放',efforts:['low','medium','high','xhigh'],standard:'medium'}]);show('#demoNotice',true);$('#accountName').textContent='样例预览';$('#privacy').textContent='样例仅在当前页面回放，不连接个人账号';}
+else{show('#chat',false);show('#discuss',false);$('#chatHint').textContent='静态样例仅演示选择与修订。请在桌面版继续对话。';configure([{model:'demo',label:'样例回放',efforts:['low','medium','high','xhigh'],standard:'medium'}]);show('#demoNotice',true);$('#accountName').textContent='样例预览';$('#privacy').textContent='样例仅在当前页面回放，不连接个人账号';}
 })();

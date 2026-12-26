@@ -132,7 +132,7 @@ footer>span{gap:7px}
 #more{font-size:var(--size);overflow-wrap:anywhere}
 #more h2{margin-bottom:7px}
 #more .sectionTitle{margin:1.35em 0 .4em}
-.note,.term,.step,.choice,.recent{padding:15px 0;line-height:1.78;border-bottom:1px solid var(--rule)}
+.note,.term,.step,.recent{padding:15px 0;line-height:1.78;border-bottom:1px solid var(--rule)}
 .note{position:relative;padding:10px 0 10px 20px;border:0}
 .note:before{position:absolute;left:0;top:1.32em;content:"";width:6px;height:6px;background:#80ae96;border-radius:50%}
 .term strong,.step b{color:var(--green)}
@@ -142,9 +142,6 @@ footer>span{gap:7px}
 .step b{font:600 14px/2.1 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
 .choices{display:flex;flex-wrap:wrap;gap:9px;margin:11px 0 2px}
 .choices button{white-space:normal;text-align:left;border:1px solid var(--edge);color:var(--green);font-size:14px}
-.choices button[aria-pressed=true]{background:var(--wash);border-color:#79af99}
-.summaryBox{border:1px solid var(--rule);padding:15px 18px;border-radius:12px;background:var(--faint);font-size:.92em;line-height:1.85}
-.summaryBox strong{color:var(--green);display:block;margin-bottom:4px}
 dialog{padding:0 25px 24px;border:1px solid var(--edge);border-radius:19px;color:var(--fg);background:var(--card);box-shadow:0 18px 75px #0e38232b;width:min(470px,92vw);max-height:80dvh;overflow:auto}
 dialog[open]{animation:appear .15s ease-out}
 dialog::backdrop{background:#152d245a;backdrop-filter:blur(3px)}
@@ -210,9 +207,7 @@ body.focused main{grid-template-columns:1fr;max-width:1050px}
 }
 
 
-.advice{display:flex;gap:18px;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--rule);line-height:1.8}
-.advice button{font-size:13px;color:var(--green);border:1px solid var(--edge);padding:5px 11px}
-.advice button[aria-pressed=true],.choices button.primary{background:var(--wash);color:var(--green);border-color:#86b8a6}
+.choices button.primary{background:var(--wash);color:var(--green);border-color:#86b8a6}
 @media(min-width:931px) and (max-height:609px){
  body{min-height:470px}.nav{height:49px}.left{padding-bottom:12px}.resultTop,.inputTop{height:48px}
  #extra{height:54px;margin-top:5px}details{margin:7px 0}#modeDesc{margin:4px 0 8px}
@@ -269,4 +264,61 @@ body.focused main{grid-template-columns:1fr;max-width:1050px}
  .setup select{font-size:13px;padding:0 4px}
  .inputBase kbd{display:none}.inputBase{padding-right:8px}
  .paper:has(.photo){height:241px}
+}
+
+/* Project discussion */
+.goal{display:flex;gap:14px;color:var(--sub);font-size:.91em;line-height:1.75;border-bottom:1px solid var(--rule);padding-bottom:15px}
+.goal strong{white-space:nowrap;color:var(--green);font-weight:600}
+.topicNav,.talkLinks,.pendingRow,.composeRow{display:flex;align-items:center;gap:8px}
+.topicNav{font-size:13px;color:var(--sub);margin:12px -6px 7px 0}
+.topicNav strong{color:var(--green);font-size:14px}
+.topicNav span{margin-right:auto;font-variant-numeric:tabular-nums}
+.topicNav button,.topicActions button,.talkLinks button,.pendingRow button{font-size:13px;padding:5px 7px}
+.topicNav .skipTopic{color:var(--muted)}
+.topic h2{font-size:1.16em;letter-spacing:0;line-height:1.6}
+.reason,.route span,.included{color:var(--sub);font-size:.91em;line-height:1.65}
+.reason{margin-bottom:14px}
+.route{position:relative;display:block;width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere;margin:9px 0;border-radius:12px;padding:12px 15px 12px 43px;border-color:var(--edge);color:var(--fg)}
+.route::before{position:absolute;content:"";left:15px;top:16px;width:13px;height:13px;border:1.5px solid var(--muted);border-radius:50%}
+.route[aria-pressed=true]::before{border-color:var(--green);background:var(--green);box-shadow:inset 0 0 0 3px var(--card)}
+.route[aria-pressed=true],.route[aria-pressed=true]:enabled:hover{background:var(--faint);border-color:var(--green)}
+.route strong{font-size:.98em;font-weight:600}
+.route span{display:block;margin-top:3px}
+.route small{display:inline-block;margin-left:9px;padding:1px 7px;font-size:12px;font-weight:500;background:var(--wash);color:var(--green);border-radius:6px;vertical-align:2px}
+.topicActions,.talkLinks{margin:4px -7px;flex-wrap:wrap}
+.topicActions .custom,.probe,.talkLinks button,.pendingRow button{color:var(--green)}
+.probe{margin-left:auto}
+.talkLinks{border-top:1px solid var(--rule);margin-top:12px;padding-top:9px}
+.fold{margin:9px 0;border-radius:10px;background:var(--paper);padding:10px 14px}
+.fold summary{font-size:.89em;color:var(--green)}
+.fold summary::after{content:"＋";margin-left:auto}
+.fold[open] summary::after{content:"−"}
+.pendingRow{font-size:.9em;margin-top:8px;line-height:1.7;gap:2px}
+.pendingRow span{flex:1}
+.asked,.answer{white-space:pre-wrap;font-size:.94em;line-height:1.78;margin:10px 0;overflow-wrap:anywhere}
+.asked{width:fit-content;max-width:94%;margin-left:auto;border-radius:13px 13px 3px 13px;background:var(--wash);padding:8px 13px}
+.answer{padding-bottom:13px;border-bottom:1px solid var(--rule)}
+#composer{grid-row:5;margin:0 var(--inset);border-top:1px solid var(--rule);padding:14px 0 10px;container-type:inline-size}
+#chat{background:var(--paper);font-size:14px;line-height:1.5;padding:10px 13px;flex:1}
+#composer .hint{font-size:12px;margin-top:6px}
+#composer:has(#chat[hidden]) .composeRow,.end,.reviewBar{justify-content:flex-end}
+#composer[inert],#more[inert]{opacity:.66}
+#modal:has(.review){width:min(810px,94vw);padding-bottom:0;max-height:88dvh}
+.review{overflow-wrap:anywhere;font-size:var(--size)}
+.included{border-left:3px solid var(--green);background:var(--faint);padding:8px 13px;margin-bottom:5px}
+.diff{margin:15px 0;line-height:1.8}
+.diff p,.diff del,.diff ins{display:block;margin:5px 0;padding:6px 10px;border-radius:6px;text-decoration:none}
+.diff del{background:var(--bad);color:var(--red)}
+.diff ins{background:var(--wash);color:var(--green)}
+.reviewBar{position:sticky;bottom:0;border-top:1px solid var(--rule);padding:14px 0;background:var(--card);gap:10px}
+@container(max-width:485px){
+ .composeRow{flex-wrap:wrap;justify-content:flex-end}
+ #chat{flex-basis:100%;height:48px;padding-block:6px}
+ .composeRow button{font-size:13px;padding:6px 10px}
+}
+@media(max-width:620px){
+ .goal{display:block}.goal strong{display:block;margin-bottom:4px}
+ .route{padding:10px 10px 10px 32px}.route::before{left:10px;top:14px}
+ #composer{padding:9px 0}
+ .topicNav{gap:3px}
 }

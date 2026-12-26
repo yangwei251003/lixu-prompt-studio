@@ -2,13 +2,14 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "title",
     "prompt",
+    "title",
     "terms",
     "steps",
-    "assumptions",
-    "questions",
-    "changes"
+    "changes",
+    "understanding",
+    "reply",
+    "questions"
   ],
   "properties": {
     "prompt": {
@@ -46,15 +47,17 @@
         "type": "string"
       }
     },
-    "assumptions": {
+    "changes": {
       "type": "array",
       "items": {
         "type": "string"
       }
     },
-    "changes": {
-      "type": "array",
-      "items": {"type":"string"}
+    "understanding": {
+      "type": "string"
+    },
+    "reply": {
+      "type": "string"
     },
     "questions": {
       "type": "array",
@@ -63,17 +66,42 @@
         "additionalProperties": false,
         "required": [
           "ask",
-          "choices"
+          "gap",
+          "options",
+          "recommended"
         ],
         "properties": {
           "ask": {
             "type": "string"
           },
-          "choices": {
+          "gap": {
+            "type": "string"
+          },
+          "options": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "label",
+                "impact",
+                "requirement"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "impact": {
+                  "type": "string"
+                },
+                "requirement": {
+                  "type": "string"
+                }
+              }
             }
+          },
+          "recommended": {
+            "type": "integer"
           }
         }
       }

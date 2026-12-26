@@ -14,14 +14,20 @@ namespace PromptStudio
     {
         public string term, meaning, use;
     }
+    public class Direction
+    {
+        public string label, impact, requirement;
+    }
     public class Question
     {
-        public string ask;
+        public string ask, gap;
+        public Direction[] options;
+        public int recommended;
         public string[] choices;
     }
     public class Draft
     {
-        public string title, prompt;
+        public string title, prompt, understanding, reply;
         public Term[] terms;
         public string[] steps, assumptions, changes;
         public Question[] questions;
@@ -42,8 +48,19 @@ namespace PromptStudio
             changes = Strings(changes, 3);
             assumptions = Strings(assumptions, 4);
             questions = (questions ?? new Question[0]).Where(x => x != null && Clean(x.ask)!="").Take(3).ToArray();
-            foreach(var q in questions) q.choices = Strings(q.choices, 3);
-            if (prompt.Length == 0 && questions.Length == 0)
+            understanding = Clean(understanding);
+            reply = Clean(reply);
+            foreach(var q in questions) {
+                q.ask=Clean(q.ask);
+                q.gap=Clean(q.gap);
+                q.choices=Strings(q.choices,3); // 2.2 and earlier
+                var all=q.options??new Direction[0];
+                var best=q.recommended>0 && q.recommended<=all.Length?all[q.recommended-1]:null;
+                q.options=all.Where(x=>x!=null && Clean(x.label)!="" && Clean(x.requirement)!="")
+                    .GroupBy(x=>Clean(x.requirement)).Select(g=>g.First()).Take(3).ToArray();
+                q.recommended=Array.IndexOf(q.options,best)+1;
+            }
+            if (prompt.Length == 0 && questions.Length == 0 && reply.Length == 0)
                 throw new FormatException("Missing both prompt and questions.");
             return this;
         }
@@ -55,6 +72,9 @@ namespace PromptStudio
         public int mode = 1, imageCount;
         public string model="", effort="";
         public Draft result;
+        public string[] decisions=new string[0], skipped=new string[0];
+        [ScriptIgnore] public string operation="", conversation="";
+        [ScriptIgnore] public string[] pending=new string[0];
         [ScriptIgnore]
         public string Body { get { return String.IsNullOrWhiteSpace(edited) ? (result == null ? "" : result.prompt) : edited; } }
         public bool SameInput(Entry other)
@@ -79,12 +99,22 @@ namespace PromptStudio
         };
         public static string Request(Entry input, string previous)
         {
-            if (input.mode<0 || input.mode>2 || (String.IsNullOrWhiteSpace(input.idea) && input.imageCount==0)) throw new ArgumentException("请输入想法。");
+            if (input.mode<0 || input.mode>2 || (String.IsNullOrWhiteSpace(input.idea) && input.imageCount==0 && String.IsNullOrWhiteSpace(previous))) throw new ArgumentException("请输入想法。");
             var material = new Dictionary<string,string> {{"原始想法",input.idea.Trim()}};
             if(input.imageCount>0)material["随附参考图"]=input.imageCount+" 张，按添加顺序编号。请结合可见内容优化。";
             if(!String.IsNullOrWhiteSpace(previous)) material["上一稿，保留手动编辑和未要求改动的部分，明确更正优先"] = previous;
             if(!String.IsNullOrWhiteSpace(input.extra)) material["补充与更正"] = input.extra.Trim();
-            return "只做文字编辑，将下方材料写成可执行的提示词，按指定结构输出。本次模式为" + Modes[input.mode] + "。" + Directions[input.mode] +
+            if(input.decisions.Length>0)material["此前已确认的要求，新更正优先"]=Json.Serialize(input.decisions);
+            if(input.skipped.Length>0)material["不再主动提问的议题，不是要求"]=Json.Serialize(input.skipped);
+            string stage="起草";
+            if(input.operation=="discuss"){
+                stage="讨论";
+                material["对话上下文与最新提问，均未确认"]=input.conversation;
+            }else if(input.operation=="revise"){
+                stage=String.IsNullOrWhiteSpace(previous)?"修订预览，尚无正文。将本轮确认的答案与原始材料合起来，生成第一版完整稿":"修订预览";
+                material["本轮选定，唯一允许新增的要求"]=Json.Serialize(input.pending);
+            }
+            return "只做文字编辑。当前阶段为"+stage+"，按此阶段的规则返回指定结构。本次模式为" + Modes[input.mode] + "。" + Directions[input.mode] +
                 "\n下方只有待整理的输入 JSON\n" + Json.Serialize(material);
         }
         public static string Codepoints(string input)

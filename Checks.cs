@@ -13,13 +13,14 @@ namespace PromptStudio {
 #if BENCH
     string began;
     string copied;
-    static bool visionCheck, switchCheck;
+    static bool visionCheck, switchCheck,discussionCheck;
     string code;
     int first;
 #endif
     bool failed;
     static bool SetupTest(string[] args){
 #if BENCH
+        if(args.Length==1 && args[0]=="--discussion-check"){discussionCheck=true;jobs=new string[0];return true;}
         if(args.Length==1 && (args[0]=="--vision-check" || args[0]=="--switch-check")){
             visionCheck=args[0]=="--vision-check";switchCheck=!visionCheck;jobs=new string[0];return true;
         }
@@ -47,11 +48,17 @@ namespace PromptStudio {
             Console.WriteLine("Native web ready ms "+warmMs+" workspace="+engine.WorkspaceReady);
             Directory.CreateDirectory("bench/runs");
             Console.WriteLine("Models "+offered.Length+" vision "+offered.Count(c=>c.vision));
+            if(discussionCheck){index=0;await CheckDiscussion();return;}
             if(visionCheck||switchCheck){await CheckSelection();return;}
             if(jobs.Length==0){
                 await SaveFrame("home-final");
                 await CheckControls();
                 var samples=Data.Json.Deserialize<Entry[]>(Data.Resource("samples.js").Substring("window.samples=".Length).TrimEnd('\n',';','\r'));
+                // A migrated draft can contain old suggestions and a question already answered verbatim.
+                var demo=samples[0].result;
+                demo.assumptions=new[]{"旧版建议不应再次出现"};
+                demo.questions=demo.questions.Concat(new[]{new Question{ask="需要点击查看大图吗？",
+                    choices=new[]{"建议支持点击查看大图，配以简短的作品说明。","只展示缩略图"}}}).ToArray();
                 history.Add(samples[0]);
                 var journal=new Journal(testFile);journal.Load();
                 if(journal.Items.Count!=1||journal.Items[0].result.prompt!=samples[0].result.prompt)throw new Exception("Encrypted history");
@@ -68,9 +75,24 @@ namespace PromptStudio {
                 await core.ExecuteScriptAsync("document.querySelector('#settings').click();document.querySelectorAll('.pref button')[0].click();document.querySelector('#close').click();document.querySelector('[data-page=options]').click()");
                 await Task.Delay(300);
                 await SaveFrame("directions");
-                var q=await core.ExecuteScriptAsync("document.querySelector('.advice button').click();document.querySelector('#extra').value.length>0");
+                string checks=await Ui(@"const original=q('#editing').value;
+                    if(q('#badge').textContent!=='2'||q('#more').innerText.includes('旧版建议')||q('.route').ariaPressed!=='false')return 'repeat';
+                    q('.route').click();q('[data-page=draft]').click();q('[data-page=options]').click();
+                    if(q('#preview').disabled||q('.route').ariaPressed!=='true'||q('#editing').value!==original)return 'pick';
+                    q('.skipTopic').click();
+                    if(!q('#preview').disabled||q('#badge').textContent!=='1')return 'skip';
+                    q('.talkLinks button:nth-child(2)').click();q('.recent').click();
+                    if(q('#badge').textContent!=='2')return 'restore';
+                    q('.custom').click();q('#customText').value='增加一条可复制的到场路线';q('#setAnswer').click();
+                    if(q('#preview').disabled||!q('.pendingRow').innerText.includes('到场路线'))return 'free';
+                    q('.pendingRow button:last-child').click();
+                    if(!q('#preview').disabled||q('#extra').value||q('#editing').value!==original)return 'remove';
+                    return 'ok';");
+                if(checks!="\"ok\"")throw new Exception("Discussion controls "+checks);
+                Console.WriteLine("PASS duplicate filtering, no preselection, skip/restore, custom answer, retract");
+                var q=await core.ExecuteScriptAsync("document.querySelector('.route').click();!document.querySelector('#extra').value && !document.querySelector('#preview').disabled && document.querySelector('.route').ariaPressed==='true'");
                 if(q!="true")throw new Exception("suggestion");
-                await core.ExecuteScriptAsync("document.querySelector('.advice button').click();document.querySelector('[data-page=draft]').click();document.querySelector('#focus').click()");
+                await core.ExecuteScriptAsync("document.querySelector('.route').click();document.querySelector('[data-page=draft]').click();document.querySelector('#focus').click()");
                 await Task.Delay(250);
                 await SaveFrame("focus");
                 Console.WriteLine("PASS native themes, suggestions and reading view");
@@ -105,6 +127,62 @@ namespace PromptStudio {
 #endif
     }
 #if BENCH
+    async Task<string> Ui(string js){
+        return await core.ExecuteScriptAsync("(()=>{const q=s=>document.querySelector(s);"+js+"})()");
+    }
+    async Task WaitFor(string condition){
+        for(int i=0;i<1000;i++){
+            await Task.Delay(250);
+            if(i%80==8)Console.WriteLine("Progress "+await Ui("return [q('#stage').textContent,q('#seconds').textContent,q('#meta').textContent,q('#progress').hidden,q('#problem').innerText]"));
+            if(await Ui("return Boolean("+condition+")")=="true")return;
+            if(await Ui("return !q('#notice').hidden")=="true")throw new Exception(await Ui("return q('#problem').innerText"));
+        }
+        throw new Exception("Timeout "+condition);
+    }
+    async Task CheckDiscussion(){
+        Console.WriteLine("Start discussion "+await Ui(@"q('#idea').value='为共用的 Windows 电脑设计一个清理工具，交付能运行的本地应用。需要快速、标准、深度三档，数据不上网，每个清理项由我确认，可恢复，每次生成操作报告。';
+           q('#effort').value='medium';q('#idea').dispatchEvent(new Event('input'));q('#run').click();return [q('#effort').value,q('#stage').textContent,q('#progress').hidden];"));
+        if(await Ui("return q('#progress').hidden")=="true"&&history.Items.Count==0)throw new Exception("Not submitted");
+        await WaitFor("q('#progress').hidden && q('#editing').value");
+        var orig=info.result.prompt;
+        Console.WriteLine("Draft "+info.model+" "+info.times["parsed"]+"ms "+orig);
+        Console.WriteLine("Questions "+Data.Json.Serialize(info.result.questions));
+        await Ui(@"q('#edit').click();q('#editing').value+='\n界面主按钮文案为「开始检查」。';q('#editing').dispatchEvent(new Event('input'));q('#edit').click();
+            q('[data-page=options]').click();");
+        await Task.Delay(200);await SaveFrame("discovery");
+        var original=await Ui("return q('#editing').value");
+        await Ui(@"q('#chat').value='我担心一个人在电脑上做检查时，别人正用另一个账号工作，可能会打断他们。能结合这份稿讨论两种处理方式吗？只讨论，不改稿。';
+           q('#chat').dispatchEvent(new Event('input'));q('#discuss').click();");
+        await WaitFor("q('#progress').hidden&&q('.answer')");
+        if(original!=await Ui("return q('#editing').value")||history.Items.Count!=1)throw new Exception("Discussion altered original");
+        Console.WriteLine("Reply "+info.times["parsed"]+"ms "+info.result.reply+" "+Data.Json.Serialize(info.result.questions));
+        await Task.Delay(200);await SaveFrame("followup");
+        await Ui(@"q('#chat').value='接着上一个顾虑。如果对方锁屏去吃饭，但程序还在导出视频，该怎样判断能不能开始？给我两个具体选项，先不改原稿。';
+           q('#chat').dispatchEvent(new Event('input'));q('#discuss').click();");
+        await WaitFor("q('#progress').hidden&&q('#more .fold .asked')&&q('.route')");
+        Console.WriteLine("Follow-up "+info.times["parsed"]+"ms "+info.result.reply+" "+Data.Json.Serialize(info.result.questions));
+        if(original!=await Ui("return q('#editing').value")||history.Items.Count!=1)throw new Exception("Follow-up altered original");
+        await Task.Delay(200);await SaveFrame("followup-two");
+        await Ui("q('.route').click()");
+        await Ui(@"q('.talkLinks button').click();q('#customText').value='新增验收用例 QA-17，模拟另一用户正在线工作，验证检查过程不会关闭对方的程序。';q('#setAnswer').click();q('#preview').click();");
+        await WaitFor("q('#adopt')");
+        if(original!=await Ui("return q('#editing').value")||history.Items.Count!=1||proposed==null||proposed.decisions.Length!=2)throw new Exception("Preview mutated original");
+        Console.WriteLine("Preview "+info.times["parsed"]+"ms "+info.result.prompt);
+        await Task.Delay(200);await SaveFrame("preview");
+        if(await Ui("q('.review button').click();const full=!q('.review>.answer').hidden && q('.review>.answer').textContent.includes('QA-17');q('.review button').click();return full && !q('.diff').hidden")!="true")throw new Exception("Diff toggle");
+        var held=proposed;
+        await Ui("q('.reviewBar .outline').click()");
+        await Task.Delay(180);
+        if(original!=await Ui("return q('#editing').value")||history.Items.Count!=1)throw new Exception("Declined preview changed source");
+        if(await Ui("q('#preview').click();return !!q('#adopt')")!="true"||proposed!=held)throw new Exception("Preview cache");
+        await Ui("q('#adopt').click()");
+        await WaitFor("!q('#modal').open");
+        if(history.Items.Count!=2||history.Items[1].result.prompt!=orig||!info.result.prompt.Contains("QA-17")||
+           !info.result.prompt.Contains("开始检查")||history.Items[0].decisions.Length!=2||
+           await Ui("return q('#editing').value.includes('QA-17')")!="true")throw new Exception("Proposed change missing");
+        Console.WriteLine("PASS discussion, preview, explicit adoption, retained manual edit and original history");
+        Close();
+    }
     async Task CheckReading(Entry sample){
         await core.ExecuteScriptAsync("document.querySelector('#focus').click()");
         Send(new{kind="history",items=new[]{sample},open=true});
@@ -153,6 +231,11 @@ namespace PromptStudio {
         Console.WriteLine("Narrow viewport "+small);
         if(!small.All(Char.IsDigit)||int.Parse(small)>420)throw new Exception("Narrow layout failed "+small);
         await Task.Delay(200);await SaveFrame("reader-small");
+        await Ui("q('[data-page=options]').click();q('#result').scrollIntoView()");
+        await Task.Delay(150);
+        if(await Ui("return q('#view').scrollWidth<=q('#view').clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1&&q('#composer').scrollWidth<=q('#composer').clientWidth+1")!="true")
+           throw new Exception("Narrow discussion layout");
+        await SaveFrame("discussion-small");
         ClientSize=prevSize;
         await Task.Delay(100);
         await core.ExecuteScriptAsync("document.querySelector('#settings').click();document.querySelectorAll('.pref button')[0].click();document.querySelector('#close').click()");
