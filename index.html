@@ -67,7 +67,7 @@
     <button role="tab" aria-selected="true" id="draftTab" data-page="draft">优化稿</button>
     <button role="tab" aria-selected="false" data-page="terms">优化解读</button>
     <button role="tab" aria-selected="false" data-page="plan">执行计划</button>
-    <button role="tab" aria-selected="false" data-page="options">方向建议<span id="badge" hidden></span></button>
+    <button role="tab" aria-selected="false" data-page="options">方向讨论<span id="badge" hidden></span></button>
    </div>
    <button id="focus" title="专注阅读" aria-label="专注阅读"><i data-icon="expand"></i></button>
   </div>
@@ -91,6 +91,14 @@
    </div>
    <div id="more" class="article" hidden></div>
   </div>
+  <div id="composer" hidden>
+   <div class="composeRow">
+    <textarea id="chat" rows="2" maxlength="4000" aria-label="继续讨论"></textarea>
+    <button id="discuss" class="outline" title="结合原稿和之前的对话讨论，使用一次 Codex 请求">检查遗漏</button>
+    <button id="preview" class="primary" disabled title="仅整合已选择的决定，原稿将在确认后更新">预览修订</button>
+   </div>
+   <div class="hint" id="chatHint">讨论不会改稿。发送、检查遗漏或生成预览均使用 Codex 额度。</div>
+  </div>
   <div class="resultBase">
    <div class="meta" id="meta">等待输入</div>
    <div class="actions">
@@ -100,7 +108,7 @@
   </div>
  </section>
 </main>
-<footer><span><i data-icon="lock"></i><span id="privacy">仅在优化时向 Codex 提交内容，历史记录在本机加密保存</span></span><button id="keys"><i data-icon="keyboard"></i>快捷键</button></footer>
+<footer><span><i data-icon="lock"></i><span id="privacy">优化、讨论与修订时向 Codex 提交内容，历史记录在本机加密保存</span></span><button id="keys"><i data-icon="keyboard"></i>快捷键</button></footer>
 <dialog id="modal" aria-labelledby="modalTitle">
  <div class="dialogTop"><h2 id="modalTitle"></h2><button id="close" aria-label="关闭"><i data-icon="x"></i></button></div>
  <div id="dialogBody"></div>
